@@ -1,0 +1,4 @@
+Source: https://github.com/microsoft/skills
+Path: .github/plugins/azure-sdk-dotnet/skills/azure-resource-manager-redis-dotnet
+License: MIT
+See LICENSES/microsoft__skills/ in the bundle root for upstream license text.

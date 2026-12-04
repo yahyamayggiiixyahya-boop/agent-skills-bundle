@@ -1,0 +1,4 @@
+Source: https://github.com/huggingface/skills
+Path: skills/hf-cli
+License: Apache-2.0 (repository license)
+See LICENSES/huggingface__skills/ in the bundle root for upstream license text.

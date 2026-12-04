@@ -1,0 +1,4 @@
+Source: https://github.com/microsoft/skills
+Path: .github/plugins/deep-wiki/skills/wiki-changelog
+License: MIT
+See LICENSES/microsoft__skills/ in the bundle root for upstream license text.

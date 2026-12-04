@@ -1,0 +1,4 @@
+Source: https://github.com/github/awesome-copilot
+Path: skills/doublecheck
+License: MIT (repository license)
+See LICENSES/github__awesome-copilot/ in the bundle root for upstream license text.

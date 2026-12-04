@@ -1,0 +1,4 @@
+Source: https://github.com/alirezarezvani/claude-code-tresor
+Path: skills/security/security-auditor
+License: MIT (repository license)
+See LICENSES/alirezarezvani__claude-code-tresor/ in the bundle root for upstream license text.

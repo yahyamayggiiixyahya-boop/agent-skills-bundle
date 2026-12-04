@@ -1,0 +1,4 @@
+Source: https://github.com/github/awesome-copilot
+Path: skills/phoenix-evals
+License: Apache-2.0
+See LICENSES/github__awesome-copilot/ in the bundle root for upstream license text.

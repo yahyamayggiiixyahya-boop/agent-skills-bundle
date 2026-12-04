@@ -1,0 +1,4 @@
+Source: https://github.com/wshobson/agents
+Path: plugins/framework-migration/skills/database-migration
+License: MIT (repository license)
+See LICENSES/wshobson__agents/ in the bundle root for upstream license text.

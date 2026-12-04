@@ -1,0 +1,4 @@
+Source: https://github.com/wshobson/agents
+Path: plugins/before-you-build/skills/before-you-build
+License: MIT (repository license)
+See LICENSES/wshobson__agents/ in the bundle root for upstream license text.

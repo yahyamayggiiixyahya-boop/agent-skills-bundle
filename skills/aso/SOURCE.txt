@@ -1,0 +1,4 @@
+Source: https://github.com/coreyhaines31/marketingskills
+Path: skills/aso
+License: MIT (repository license)
+See LICENSES/coreyhaines31__marketingskills/ in the bundle root for upstream license text.

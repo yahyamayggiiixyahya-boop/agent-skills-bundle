@@ -1,0 +1,4 @@
+Source: https://github.com/davepoon/buildwithclaude
+Path: plugins/nextjs-expert/skills/server-components
+License: MIT (repository license)
+See LICENSES/davepoon__buildwithclaude/ in the bundle root for upstream license text.

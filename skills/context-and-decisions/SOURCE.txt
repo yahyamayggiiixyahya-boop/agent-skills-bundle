@@ -1,0 +1,4 @@
+Source: https://github.com/affaan-m/ECC
+Path: .agents/skills/context-and-decisions
+License: per-skill LICENSE file
+See LICENSES/affaan-m__ECC/ in the bundle root for upstream license text.

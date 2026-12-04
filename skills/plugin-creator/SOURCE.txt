@@ -1,0 +1,4 @@
+Source: https://github.com/openai/skills
+Path: skills/.system/plugin-creator
+License: per-skill LICENSE file
+See LICENSES/openai__skills/ in the bundle root for upstream license text.

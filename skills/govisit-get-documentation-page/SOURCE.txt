@@ -1,0 +1,4 @@
+Source: https://github.com/davepoon/buildwithclaude
+Path: plugins/all-skills/skills/govisit-get-documentation-page
+License: per-skill LICENSE file
+See LICENSES/davepoon__buildwithclaude/ in the bundle root for upstream license text.

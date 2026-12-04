@@ -1,0 +1,4 @@
+Source: https://github.com/davepoon/buildwithclaude
+Path: plugins/gsd/skills/analyze-dependencies
+License: MIT (repository license)
+See LICENSES/davepoon__buildwithclaude/ in the bundle root for upstream license text.

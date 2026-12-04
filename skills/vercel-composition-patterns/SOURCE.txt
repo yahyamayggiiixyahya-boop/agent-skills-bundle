@@ -1,0 +1,4 @@
+Source: https://github.com/vercel-labs/agent-skills
+Path: skills/composition-patterns
+License: MIT
+See LICENSES/vercel-labs__agent-skills/ in the bundle root for upstream license text.

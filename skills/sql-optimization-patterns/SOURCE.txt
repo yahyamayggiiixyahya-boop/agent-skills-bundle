@@ -1,0 +1,4 @@
+Source: https://github.com/wshobson/agents
+Path: plugins/developer-essentials/skills/sql-optimization-patterns
+License: MIT (repository license)
+See LICENSES/wshobson__agents/ in the bundle root for upstream license text.

@@ -1,0 +1,4 @@
+Source: https://github.com/LeoYeAI/agent-master-skills
+Path: skills/claw-browser-automation-skill
+License: MIT
+See LICENSES/LeoYeAI__agent-master-skills/ in the bundle root for upstream license text.

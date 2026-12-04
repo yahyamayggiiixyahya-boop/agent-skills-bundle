@@ -1,0 +1,4 @@
+Source: https://github.com/anthropics/skills
+Path: skills/frontend-design
+License: per-skill LICENSE file
+See LICENSES/anthropics__skills/ in the bundle root for upstream license text.

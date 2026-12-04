@@ -1,0 +1,4 @@
+Source: https://github.com/wshobson/agents
+Path: plugins/machine-learning-ops/skills/ml-pipeline-workflow
+License: MIT (repository license)
+See LICENSES/wshobson__agents/ in the bundle root for upstream license text.

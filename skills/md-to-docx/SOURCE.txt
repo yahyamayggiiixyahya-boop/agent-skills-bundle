@@ -1,0 +1,4 @@
+Source: https://github.com/github/awesome-copilot
+Path: skills/md-to-docx
+License: MIT (repository license)
+See LICENSES/github__awesome-copilot/ in the bundle root for upstream license text.

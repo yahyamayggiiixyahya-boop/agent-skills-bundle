@@ -1,0 +1,4 @@
+Source: https://github.com/samber/cc-skills-golang
+Path: skills/golang-samber-ro
+License: MIT
+See LICENSES/samber__cc-skills-golang/ in the bundle root for upstream license text.

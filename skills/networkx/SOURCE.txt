@@ -1,0 +1,4 @@
+Source: https://github.com/K-Dense-AI/scientific-agent-skills
+Path: skills/networkx
+License: 3-clause BSD license
+See LICENSES/K-Dense-AI__scientific-agent-skills/ in the bundle root for upstream license text.

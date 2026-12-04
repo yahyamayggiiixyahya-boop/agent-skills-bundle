@@ -1,0 +1,4 @@
+Source: https://github.com/obra/superpowers
+Path: skills/test-driven-development
+License: MIT (repository license)
+See LICENSES/obra__superpowers/ in the bundle root for upstream license text.

@@ -1,0 +1,4 @@
+Source: https://github.com/affaan-m/ECC
+Path: docs/ja-JP/skills/jira-integration
+License: MIT (repository license)
+See LICENSES/affaan-m__ECC/ in the bundle root for upstream license text.

@@ -1,0 +1,4 @@
+Source: https://github.com/hashicorp/agent-skills
+Path: plugins/terraform/skills/terraform-style-guide
+License: MPL-2.0 (repository license)
+See LICENSES/hashicorp__agent-skills/ in the bundle root for upstream license text.

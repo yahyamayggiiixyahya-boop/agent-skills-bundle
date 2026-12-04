@@ -1,0 +1,4 @@
+Source: https://github.com/affaan-m/ECC
+Path: .agents/skills/ecc-contribution-review
+License: MIT (repository license)
+See LICENSES/affaan-m__ECC/ in the bundle root for upstream license text.

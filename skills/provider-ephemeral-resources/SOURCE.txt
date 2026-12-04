@@ -1,0 +1,4 @@
+Source: https://github.com/hashicorp/agent-skills
+Path: plugins/terraform/skills/provider-ephemeral-resources
+License: MPL-2.0
+See LICENSES/hashicorp__agent-skills/ in the bundle root for upstream license text.

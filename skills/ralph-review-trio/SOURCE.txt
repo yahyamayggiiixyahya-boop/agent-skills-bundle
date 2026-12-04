@@ -1,0 +1,4 @@
+Source: https://github.com/davepoon/buildwithclaude
+Path: plugins/ralph-review-trio/skills/ralph-review-trio
+License: MIT (repository license)
+See LICENSES/davepoon__buildwithclaude/ in the bundle root for upstream license text.

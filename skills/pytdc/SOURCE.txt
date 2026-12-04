@@ -1,0 +1,4 @@
+Source: https://github.com/K-Dense-AI/scientific-agent-skills
+Path: skills/pytdc
+License: MIT
+See LICENSES/K-Dense-AI__scientific-agent-skills/ in the bundle root for upstream license text.
