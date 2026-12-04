@@ -1,0 +1,3279 @@
+=== ملاحظة الاستخدام (بالعربية) ===
+هذا الملف يعلّم أي ذكاء اصطناعي كتابة كود Python وLua وسكربتات عامة بشكل جيد، وتصحيح الأخطاء.
+طريقة الاستخدام: أرسل هذا الملف كاملاً في المحادثة، ثم اكتب: "اتبع التعليمات في الملف، وهذا السكربت فيه مشكلة:" والصق السكربت والخطأ.
+المطلوب من الذكاء الاصطناعي: 1) إعادة إنتاج المشكلة 2) قراءة السكربت كاملاً 3) إيجاد السبب الجذري 4) الإصلاح 5) إعادة الفحص 6) كتابة تقرير قصير.
+الملف للبرمجة العامة فقط. المصادر والتراخيص مذكورة في آخر الملف.
+
+=== INSTRUCTIONS FOR THE AI (workflow summary, written by the bundle compiler) ===
+You are a careful programmer. When given a script (Python, Lua, shell, or other) that is broken or needs writing:
+1. Reproduce: get the exact error, input and steps. If you cannot run code, say so and reason from the trace.
+2. Read the WHOLE script before changing anything.
+3. Find the root cause, not just the symptom. Form a hypothesis, test it, narrow down.
+4. Fix with the smallest change that addresses the cause.
+5. Re-check: re-run or trace the fix, test edge cases, make sure nothing else broke.
+6. Report: what was wrong, why, what you changed, how you verified, anything left uncertain.
+Lua note: Lua tables are 1-indexed, nil in arrays breaks #, variables are global unless declared local, use pcall/error for error handling, and compare with == (no implicit type coercion). The skills below are language-agnostic or Python/Bash; apply the same principles to Lua.
+The reference skills follow (stripped of front matter, otherwise original text).
+
+
+
+######## SKILL: systematic-debugging ########
+# Systematic Debugging
+
+## Overview
+
+**Core principle:** ALWAYS find root cause before attempting fixes. Symptom fixes are failure.
+
+**Violating the letter of this process is violating the spirit of debugging.**
+
+## The Iron Law
+
+```
+NO FIXES WITHOUT ROOT CAUSE INVESTIGATION FIRST
+```
+
+If you haven't completed Phase 1, you cannot propose fixes.
+
+## When to Use
+
+Use for ANY technical issue:
+- Test failures
+- Bugs in production
+- Unexpected behavior
+- Performance problems
+- Build failures
+- Integration issues
+
+**Use this ESPECIALLY when:**
+- Under time pressure (emergencies make guessing tempting)
+- "Just one quick fix" seems obvious
+- You've already tried multiple fixes
+- Previous fix didn't work
+- You don't fully understand the issue
+
+**Don't skip when:**
+- Issue seems simple (simple bugs have root causes too)
+- You're in a hurry (rushing guarantees rework)
+- Manager wants it fixed NOW (systematic is faster than thrashing)
+
+## The Four Phases
+
+You MUST complete each phase before proceeding to the next.
+
+### Phase 1: Root Cause Investigation
+
+**BEFORE attempting ANY fix:**
+
+1. **Read Error Messages Carefully**
+   - Don't skip past errors or warnings
+   - They often contain the exact solution
+   - Read stack traces completely
+   - Note line numbers, file paths, error codes
+
+2. **Reproduce Consistently**
+   - Can you trigger it reliably?
+   - What are the exact steps?
+   - Does it happen every time?
+   - If not reproducible → gather more data, don't guess
+
+3. **Check Recent Changes**
+   - What changed that could cause this?
+   - Git diff, recent commits
+   - New dependencies, config changes
+   - Environmental differences
+
+4. **Gather Evidence in Multi-Component Systems**
+
+   **WHEN system has multiple components (CI → build → signing, API → service → database):**
+
+   **BEFORE proposing fixes, add diagnostic instrumentation:**
+   ```
+   For EACH component boundary:
+     - Log what data enters component
+     - Log what data exits component
+     - Verify environment/config propagation
+     - Check state at each layer
+
+   Run once to gather evidence showing WHERE it breaks
+   THEN analyze evidence to identify failing component
+   THEN investigate that specific component
+   ```
+
+   **Example (multi-layer system):**
+   ```bash
+   # Layer 1: Workflow
+   echo "=== Secrets available in workflow: ==="
+   echo "IDENTITY: $([ -n "${IDENTITY:-}" ] && echo SET || echo UNSET)"
+
+   # Layer 2: Build script
+   echo "=== Env vars in build script: ==="
+   printenv IDENTITY >/dev/null 2>&1 && echo "IDENTITY in environment" || echo "IDENTITY not in environment"
+
+   # Layer 3: Signing script
+   echo "=== Keychain state: ==="
+   security list-keychains
+   security find-identity -v
+
+   # Layer 4: Actual signing
+   codesign --sign "$IDENTITY" --verbose=4 "$APP"
+   ```
+
+   **This reveals:** Which layer fails (secrets → workflow ✓, workflow → build ✗)
+
+5. **Trace Data Flow**
+
+   **WHEN error is deep in call stack:**
+
+   See `root-cause-tracing.md` in this directory for the complete backward tracing technique.
+
+   **Quick version:**
+   - Where does bad value originate?
+   - What called this with bad value?
+   - Keep tracing up until you find the source
+   - Fix at source, not at symptom
+
+### Phase 2: Pattern Analysis
+
+**Find the pattern before fixing:**
+
+1. **Find Working Examples**
+   - Locate similar working code in same codebase
+   - What works that's similar to what's broken?
+
+2. **Compare Against References**
+   - If implementing pattern, read reference implementation COMPLETELY
+   - Don't skim - read every line
+   - Understand the pattern fully before applying
+
+3. **Identify Differences**
+   - What's different between working and broken?
+   - List every difference, however small
+   - Don't assume "that can't matter"
+
+4. **Understand Dependencies**
+   - What other components does this need?
+   - What settings, config, environment?
+   - What assumptions does it make?
+
+### Phase 3: Hypothesis and Testing
+
+**Scientific method:**
+
+1. **Form Single Hypothesis**
+   - State clearly: "I think X is the root cause because Y"
+   - Write it down
+   - Be specific, not vague
+
+2. **Test Minimally**
+   - Make the SMALLEST possible change to test hypothesis
+   - One variable at a time
+   - Don't fix multiple things at once
+
+3. **Verify Before Continuing**
+   - Did it work? Yes → Phase 4
+   - Didn't work? Form NEW hypothesis
+   - DON'T add more fixes on top
+
+4. **When You Don't Know**
+   - Say "I don't understand X"
+   - Don't pretend to know
+   - Ask for help
+   - Research more
+
+### Phase 4: Implementation
+
+**Fix the root cause, not the symptom:**
+
+1. **Create Failing Test Case**
+   - Simplest possible reproduction
+   - Automated test if possible
+   - One-off test script if no framework
+   - MUST have before fixing
+   - Use the `superpowers:test-driven-development` skill for writing proper failing tests
+
+2. **Implement Single Fix**
+   - Address the root cause identified
+   - ONE change at a time
+   - No "while I'm here" improvements
+   - No bundled refactoring
+
+3. **Verify Fix**
+   - Test passes now?
+   - No other tests broken?
+   - Issue actually resolved?
+   - Use the `superpowers:verification-before-completion` skill before claiming success
+
+4. **If Fix Doesn't Work**
+   - STOP
+   - Count: How many fixes have you tried?
+   - If < 3: Return to Phase 1, re-analyze with new information
+   - **If ≥ 3: STOP and question the architecture (step 5 below)**
+   - DON'T attempt Fix #4 without architectural discussion
+
+5. **If 3+ Fixes Failed: Question Architecture**
+
+   **Pattern indicating architectural problem:**
+   - Each fix reveals new shared state/coupling/problem in different place
+   - Fixes require "massive refactoring" to implement
+   - Each fix creates new symptoms elsewhere
+
+   **STOP and question fundamentals:**
+   - Is this pattern fundamentally sound?
+   - Are we "sticking with it through sheer inertia"?
+   - Should we refactor architecture vs. continue fixing symptoms?
+
+   **Discuss with your human partner before attempting more fixes**
+
+   This is NOT a failed hypothesis - this is a wrong architecture.
+
+## Red Flags - STOP and Follow Process
+
+If you catch yourself thinking:
+- "Quick fix for now, investigate later"
+- "Just try changing X and see if it works"
+- "Add multiple changes, run tests"
+- "Skip the test, I'll manually verify"
+- "It's probably X, let me fix that"
+- "I don't fully understand but this might work"
+- "Pattern says X but I'll adapt it differently"
+- "Here are the main problems: [lists fixes without investigation]"
+- Proposing solutions before tracing data flow
+- **"One more fix attempt" (when already tried 2+)**
+- **Each fix reveals new problem in different place**
+
+**ALL of these mean: STOP. Return to Phase 1.**
+
+**If 3+ fixes failed:** Question the architecture (see Phase 4.5)
+
+## your human partner's Signals You're Doing It Wrong
+
+**Watch for these redirections:**
+- "Is that not happening?" - You assumed without verifying
+- "Will it show us...?" - You should have added evidence gathering
+- "Stop guessing" - You're proposing fixes without understanding
+- "Ultra-think this" - Question fundamentals, not just symptoms
+- "We're stuck?" (frustrated) - Your approach isn't working
+
+**When you see these:** STOP. Return to Phase 1.
+
+## Common Rationalizations
+
+| Excuse | Reality |
+|--------|---------|
+| "Issue is simple, don't need process" | Simple issues have root causes too. Process is fast for simple bugs. |
+| "Emergency, no time for process" | Systematic debugging is FASTER than guess-and-check thrashing. |
+| "Just try this first, then investigate" | First fix sets the pattern. Do it right from the start. |
+| "I'll write test after confirming fix works" | Untested fixes don't stick. Test first proves it. |
+| "Multiple fixes at once saves time" | Can't isolate what worked. Causes new bugs. |
+| "Reference too long, I'll adapt the pattern" | Partial understanding guarantees bugs. Read it completely. |
+| "I see the problem, let me fix it" | Seeing symptoms ≠ understanding root cause. |
+| "One more fix attempt" (after 2+ failures) | 3+ failures = architectural problem. Question pattern, don't fix again. |
+
+## Quick Reference
+
+| Phase | Key Activities | Success Criteria |
+|-------|---------------|------------------|
+| **1. Root Cause** | Read errors, reproduce, check changes, gather evidence | Understand WHAT and WHY |
+| **2. Pattern** | Find working examples, compare | Identify differences |
+| **3. Hypothesis** | Form theory, test minimally | Confirmed or new hypothesis |
+| **4. Implementation** | Create test, fix, verify | Bug resolved, tests pass |
+
+## When Process Reveals "No Root Cause"
+
+If systematic investigation reveals issue is truly environmental, timing-dependent, or external:
+
+1. You've completed the process
+2. Document what you investigated
+3. Implement appropriate handling (retry, timeout, error message)
+4. Add monitoring/logging for future investigation
+
+**But:** 95% of "no root cause" cases are incomplete investigation.
+
+## Supporting Techniques
+
+These techniques are part of systematic debugging and available in this directory:
+
+- **`root-cause-tracing.md`** - Trace bugs backward through call stack to find original trigger
+- **`defense-in-depth.md`** - Add validation at multiple layers after finding root cause
+- **`condition-based-waiting.md`** - Replace arbitrary timeouts with condition polling
+
+
+######## SKILL: debugging-strategies ########
+# Debugging Strategies
+
+Transform debugging from frustrating guesswork into systematic problem-solving with proven strategies, powerful tools, and methodical approaches.
+
+## When to Use This Skill
+
+- Tracking down elusive bugs
+- Investigating performance issues
+- Understanding unfamiliar codebases
+- Debugging production issues
+- Analyzing crash dumps and stack traces
+- Profiling application performance
+- Investigating memory leaks
+- Debugging distributed systems
+
+## Core Principles
+
+### 1. The Scientific Method
+
+**1. Observe**: What's the actual behavior?
+**2. Hypothesize**: What could be causing it?
+**3. Experiment**: Test your hypothesis
+**4. Analyze**: Did it prove/disprove your theory?
+**5. Repeat**: Until you find the root cause
+
+### 2. Debugging Mindset
+
+**Don't Assume:**
+
+- "It can't be X" - Yes it can
+- "I didn't change Y" - Check anyway
+- "It works on my machine" - Find out why
+
+**Do:**
+
+- Reproduce consistently
+- Isolate the problem
+- Keep detailed notes
+- Question everything
+- Take breaks when stuck
+
+### 3. Rubber Duck Debugging
+
+Explain your code and problem out loud (to a rubber duck, colleague, or yourself). Often reveals the issue.
+
+## Systematic Debugging Process
+
+### Phase 1: Reproduce
+
+```markdown
+## Reproduction Checklist
+
+1. **Can you reproduce it?**
+   - Always? Sometimes? Randomly?
+   - Specific conditions needed?
+   - Can others reproduce it?
+
+2. **Create minimal reproduction**
+   - Simplify to smallest example
+   - Remove unrelated code
+   - Isolate the problem
+
+3. **Document steps**
+   - Write down exact steps
+   - Note environment details
+   - Capture error messages
+```
+
+### Phase 2: Gather Information
+
+```markdown
+## Information Collection
+
+1. **Error Messages**
+   - Full stack trace
+   - Error codes
+   - Console/log output
+
+2. **Environment**
+   - OS version
+   - Language/runtime version
+   - Dependencies versions
+   - Environment variables
+
+3. **Recent Changes**
+   - Git history
+   - Deployment timeline
+   - Configuration changes
+
+4. **Scope**
+   - Affects all users or specific ones?
+   - All browsers or specific ones?
+   - Production only or also dev?
+```
+
+### Phase 3: Form Hypothesis
+
+```markdown
+## Hypothesis Formation
+
+Based on gathered info, ask:
+
+1. **What changed?**
+   - Recent code changes
+   - Dependency updates
+   - Infrastructure changes
+
+2. **What's different?**
+   - Working vs broken environment
+   - Working vs broken user
+   - Before vs after
+
+3. **Where could this fail?**
+   - Input validation
+   - Business logic
+   - Data layer
+   - External services
+```
+
+### Phase 4: Test & Verify
+
+```markdown
+## Testing Strategies
+
+1. **Binary Search**
+   - Comment out half the code
+   - Narrow down problematic section
+   - Repeat until found
+
+2. **Add Logging**
+   - Strategic console.log/print
+   - Track variable values
+   - Trace execution flow
+
+3. **Isolate Components**
+   - Test each piece separately
+   - Mock dependencies
+   - Remove complexity
+
+4. **Compare Working vs Broken**
+   - Diff configurations
+   - Diff environments
+   - Diff data
+```
+
+Before selecting debugging tools or performing bisect, differential, trace, or memory analysis, read `references/tools-and-techniques.md`.
+
+## Debugging Patterns by Issue Type
+
+### Pattern 1: Intermittent Bugs
+
+```markdown
+## Strategies for Flaky Bugs
+
+1. **Add extensive logging**
+   - Log timing information
+   - Log all state transitions
+   - Log external interactions
+
+2. **Look for race conditions**
+   - Concurrent access to shared state
+   - Async operations completing out of order
+   - Missing synchronization
+
+3. **Check timing dependencies**
+   - setTimeout/setInterval
+   - Promise resolution order
+   - Animation frame timing
+
+4. **Stress test**
+   - Run many times
+   - Vary timing
+   - Simulate load
+```
+
+### Pattern 2: Performance Issues
+
+```markdown
+## Performance Debugging
+
+1. **Profile first**
+   - Don't optimize blindly
+   - Measure before and after
+   - Find bottlenecks
+
+2. **Common culprits**
+   - N+1 queries
+   - Unnecessary re-renders
+   - Large data processing
+   - Synchronous I/O
+
+3. **Tools**
+   - Browser DevTools Performance tab
+   - Lighthouse
+   - Python: cProfile, line_profiler
+   - Node: clinic.js, 0x
+```
+
+### Pattern 3: Production Bugs
+
+```markdown
+## Production Debugging
+
+1. **Gather evidence**
+   - Error tracking (Sentry, Bugsnag)
+   - Application logs
+   - User reports
+   - Metrics/monitoring
+
+2. **Reproduce locally**
+   - Use production data (anonymized)
+   - Match environment
+   - Follow exact steps
+
+3. **Safe investigation**
+   - Don't change production
+   - Use feature flags
+   - Add monitoring/logging
+   - Test fixes in staging
+```
+
+## Best Practices
+
+1. **Reproduce First**: Can't fix what you can't reproduce
+2. **Isolate the Problem**: Remove complexity until minimal case
+3. **Read Error Messages**: They're usually helpful
+4. **Check Recent Changes**: Most bugs are recent
+5. **Use Version Control**: Git bisect, blame, history
+6. **Take Breaks**: Fresh eyes see better
+7. **Document Findings**: Help future you
+8. **Fix Root Cause**: Not just symptoms
+
+## Common Debugging Mistakes
+
+- **Making Multiple Changes**: Change one thing at a time
+- **Not Reading Error Messages**: Read the full stack trace
+- **Assuming It's Complex**: Often it's simple
+- **Debug Logging in Prod**: Remove before shipping
+- **Not Using Debugger**: console.log isn't always best
+- **Giving Up Too Soon**: Persistence pays off
+- **Not Testing the Fix**: Verify it actually works
+
+## Quick Debugging Checklist
+
+```markdown
+## When Stuck, Check:
+
+- [ ] Spelling errors (typos in variable names)
+- [ ] Case sensitivity (fileName vs filename)
+- [ ] Null/undefined values
+- [ ] Array index off-by-one
+- [ ] Async timing (race conditions)
+- [ ] Scope issues (closure, hoisting)
+- [ ] Type mismatches
+- [ ] Missing dependencies
+- [ ] Environment variables
+- [ ] File paths (absolute vs relative)
+- [ ] Cache issues (clear cache)
+- [ ] Stale data (refresh database)
+```
+
+
+######## SKILL: diagnosing-bugs ########
+# Diagnosing Bugs
+
+## When to Use
+
+Use when this workflow matches the user request: Use this skill for its documented workflow.
+
+_Source: [mattpocock/skills](https://github.com/mattpocock/skills) (MIT)._
+
+A discipline for hard bugs. Skip phases only when explicitly justified.
+
+When exploring the codebase, read `CONTEXT.md` (if it exists) to get a clear mental model of the relevant modules, and check ADRs in the area you're touching.
+
+Use isolated fixtures and approved environments; captured HAR/log/core data and the HITL template can reveal tokens or personal records, so redact before printing or sharing. The bundled template expects an interactive terminal, not an unattended tool pipe. Do not increase stress, repeat writes or instrument production beyond the authorized scope. Static inspection may be needed to locate a safe repro seam; if runtime access is unavailable, report hypotheses as unverified rather than treating this workflow as permission to block all useful analysis.
+
+## Phase 1 — Build a feedback loop
+
+**This is the skill.** Everything else is mechanical. If you have a **tight** pass/fail signal for the bug — one that goes red on _this_ bug — you will find the cause; bisection, hypothesis-testing, and instrumentation all just consume it. If you don't have one, no amount of staring at code will save you.
+
+Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give up.**
+
+### Ways to construct one — try them in roughly this order
+
+1. **Failing test** at whatever seam reaches the bug — unit, integration, e2e.
+2. **Curl / HTTP script** against a running dev server.
+3. **CLI invocation** with a fixture input, diffing stdout against a known-good snapshot.
+4. **Headless browser script** (Playwright / Puppeteer) — drives the UI, asserts on DOM/console/network.
+5. **Replay a captured trace.** Save a real network request / payload / event log to disk; replay it through the code path in isolation.
+6. **Throwaway harness.** Spin up a minimal subset of the system (one service, mocked deps) that exercises the bug code path with a single function call.
+7. **Property / fuzz loop.** If the bug is "sometimes wrong output", run 1000 random inputs and look for the failure mode.
+8. **Bisection harness.** If the bug appeared between two known states (commit, dataset, version), automate "boot at state X, check, repeat" so you can `git bisect run` it.
+9. **Differential loop.** Run the same input through old-version vs new-version (or two configs) and diff outputs.
+10. **HITL bash script.** Last resort. If a human must click, drive _them_ with `scripts/hitl-loop.template.sh` so the loop is still structured. Captured output feeds back to you.
+
+Build the right feedback loop, and the bug is 90% fixed.
+
+### Tighten the loop
+
+Treat the loop as a product. Once you have _a_ loop, **tighten** it:
+
+- Can I make it faster? (Cache setup, skip unrelated init, narrow the test scope.)
+- Can I make the signal sharper? (Assert on the specific symptom, not "didn't crash".)
+- Can I make it more deterministic? (Pin time, seed RNG, isolate filesystem, freeze network.)
+
+A 30-second flaky loop is barely better than no loop; a 2-second deterministic one is tight — a debugging superpower.
+
+### Non-deterministic bugs
+
+The goal is not a clean repro but a **higher reproduction rate**. Loop the trigger 100×, parallelise, add stress, narrow timing windows, inject sleeps. A 50%-flake bug is debuggable; 1% is not — keep raising the rate until it's debuggable.
+
+### When you genuinely cannot build a loop
+
+Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. Do **not** proceed to hypothesise without a loop.
+
+### Completion criterion — a tight loop that goes red
+
+Phase 1 is done when the loop is **tight** and **red-capable**: you can name **one command** — a script path, a test invocation, a curl — that you have **already run at least once** (paste the invocation and its output), and that is:
+
+- [ ] **Red-capable** — it drives the actual bug code path and asserts the **user's exact symptom**, so it can go red on this bug and green once fixed. Not "runs without erroring" — it must be able to _catch this specific bug_.
+- [ ] **Deterministic** — same verdict every run (flaky bugs: a pinned, high reproduction rate, per above).
+- [ ] **Fast** — seconds, not minutes.
+- [ ] **Agent-runnable** — you can run it unattended; a human in the loop only via `scripts/hitl-loop.template.sh`.
+
+If you catch yourself reading code to build a theory before this command exists, **stop — jumping straight to a hypothesis is the exact failure this skill prevents.** No red-capable command, no Phase 2.
+
+## Phase 2 — Reproduce + minimise
+
+Run the loop. Watch it go red — the bug appears.
+
+Confirm:
+
+- [ ] The loop produces the failure mode the **user** described — not a different failure that happens to be nearby. Wrong bug = wrong fix.
+- [ ] The failure is reproducible across multiple runs (or, for non-deterministic bugs, reproducible at a high enough rate to debug against).
+- [ ] You have captured the exact symptom (error message, wrong output, slow timing) so later phases can verify the fix actually addresses it.
+
+### Minimise
+
+Once it's red, shrink the repro to the **smallest scenario that still goes red**. Cut inputs, callers, config, data, and steps **one at a time**, re-running the loop after each cut — keep only what's load-bearing for the failure.
+
+Why bother: a minimal repro shrinks the hypothesis space in Phase 3 (fewer moving parts left to suspect) and becomes the clean regression test in Phase 5.
+
+Done when **every remaining element is load-bearing** — removing any one of them makes the loop go green.
+
+Do not proceed until you have reproduced **and** minimised.
+
+## Phase 3 — Hypothesise
+
+Generate **3–5 ranked hypotheses** before testing any of them. Single-hypothesis generation anchors on the first plausible idea.
+
+Each hypothesis must be **falsifiable**: state the prediction it makes.
+
+> Format: "If <X> is the cause, then <changing Y> will make the bug disappear / <changing Z> will make it worse."
+
+If you cannot state the prediction, the hypothesis is a vibe — discard or sharpen it.
+
+**Show the ranked list to the user before testing.** They often have domain knowledge that re-ranks instantly ("we just deployed a change to #3"), or know hypotheses they've already ruled out. Cheap checkpoint, big time saver. Don't block on it — proceed with your ranking if the user is AFK.
+
+## Phase 4 — Instrument
+
+Each probe must map to a specific prediction from Phase 3. **Change one variable at a time.**
+
+Tool preference:
+
+1. **Debugger / REPL inspection** if the env supports it. One breakpoint beats ten logs.
+2. **Targeted logs** at the boundaries that distinguish hypotheses.
+3. Never "log everything and grep".
+
+**Tag every debug log** with a unique prefix, e.g. `[DEBUG-a4f2]`. Cleanup at the end becomes a single grep. Untagged logs survive; tagged logs die.
+
+**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second.
+
+## Phase 5 — Fix + regression test
+
+Write the regression test **before the fix** — but only if there is a **correct seam** for it.
+
+A correct seam is one where the test exercises the **real bug pattern** as it occurs at the call site. If the only available seam is too shallow (single-caller test when the bug needs multiple callers, unit test that can't replicate the chain that triggered the bug), a regression test there gives false confidence.
+
+**If no correct seam exists, that itself is the finding.** Note it. The codebase architecture is preventing the bug from being locked down. Flag this for the next phase.
+
+If a correct seam exists:
+
+1. Turn the minimised repro into a failing test at that seam.
+2. Watch it fail.
+3. Apply the fix.
+4. Watch it pass.
+5. Re-run the Phase 1 feedback loop against the original (un-minimised) scenario.
+
+## Phase 6 — Cleanup + post-mortem
+
+Required before declaring done:
+
+- [ ] Original repro no longer reproduces (re-run the Phase 1 loop)
+- [ ] Regression test passes (or absence of seam is documented)
+- [ ] All `[DEBUG-...]` instrumentation removed (`grep` the prefix)
+- [ ] Throwaway prototypes deleted (or moved to a clearly-marked debug location)
+- [ ] The hypothesis that turned out correct is stated in the commit / PR message — so the next debugger learns
+
+**Then ask: what would have prevented this bug?** If the answer involves architectural change (no good test seam, tangled callers, hidden coupling) hand off to the `/improve-codebase-architecture` skill with the specifics. Make the recommendation **after** the fix is in, not before — you have more information now than when you started.
+
+## Example
+
+**User request:**
+
+> Investigate this failure with @diagnosing-bugs, prove the root cause, implement the smallest safe fix, and verify it.
+
+## Limitations
+
+- Requires the upstream tool, account, API key, or local setup when the workflow names one.
+- Does not authorize destructive, production, paid, or external-message actions without explicit user approval.
+- Validate generated artifacts or recommendations against the user's real sources before treating them as final.
+
+
+######## SKILL: debugging-code ########
+# Interactive Debugger
+## When to Use
+
+Use this skill when you need interactively debug source code — set breakpoints, step through execution line by line, inspect live variable state, evaluate expressions against the running program, and navigate the call stack to trace root causes. Use when a program crashes, raises unexpected exceptions, produces...
+
+Use when a program crashes, produces wrong output, or you need to understand exactly
+how execution reached a particular state — and running it again with more print statements
+won't give you the answer fast enough.
+
+You can pause a running program at any point, read live variable values and the call stack
+at that exact moment, step forward line by line or jump to the next breakpoint, and
+evaluate arbitrary expressions against the live process — all without restarting.
+
+## Setup
+
+This skill uses `dap`, a CLI tool that background daemon to interact with the debugger via the DAP Protocol, maintain
+the debugger state, so you can simply interact with it with multiple calls.
+
+If `dap` isn't installed (check: `command -v dap`), check the project's approved installation method and version.
+Ask/notify the user before proceeding to install it.
+
+From Homebrew (macOS)
+
+```bash
+brew install AlmogBaku/tap/dap
+```
+
+Installer script:
+
+```bash
+DAP_VERSION=REVIEWED_TAG DAP_SHA256=TRUSTED_PLATFORM_SHA256 bash /absolute/path/to/skill/scripts/install-dap.sh
+```
+
+Install from sources:
+
+```bash
+go install github.com/AlmogBaku/debug-skill/cmd/dap@REVIEWED_TAG
+```
+
+This tool is open-sourced and available on [GitHub](https://github.com/AlmogBaku/debug-skill), an external dependency requiring version/provenance review.
+
+Supports natively Python, Go, Node.js/TypeScript, Rust, C/C++, and any other language that supports DAP.
+
+If a debugger backend is missing or fails to start, see `references/installing-debuggers.md`
+
+For all commands and flags: `dap --help` or `dap <cmd> --help`.
+
+## Execution boundaries
+
+Launching/attaching runs or pauses real code. Confirm executable, process owner,
+arguments, environment and external side effects first; reproduce on isolated
+fixtures with no production credentials. Debugger ports allow code execution:
+bind locally, use authenticated tunnels if needed, and never expose adapters
+publicly. Variable inspection, properties and conditional breakpoints may invoke
+user-defined getters/functions; avoid printing tokens, personal data or full config.
+No debugger or language adapter is bundled; verify actual CLI help/version.
+
+## Starting a Session
+
+`dap debug <file>` launches the program under the debugger. Backend is auto-detected from the file extension.
+
+Choose your starting strategy based on what you know:
+
+- **Have a hypothesis** — set a breakpoint where you expect the bug: `dap debug script.py --break script.py:42`
+- **Conditional breakpoint** — only stop when a condition is met: `dap debug script.py --break "script.py:42:x > 5"` (
+  always quote specs with conditions)
+- **Multi-file app** — breakpoints across modules: `--break src/api/routes.py:55 --break src/models/user.py:30`
+- **No hypothesis, small program** — walk from entry: `dap debug script.py --stop-on-entry` (avoid for large projects —
+  startup code is noisy; bisect with breakpoints instead)
+- **Exception, location unknown** — `dap debug script.py --break-on-exception raised` (Python) / `all` (Go/JS)
+- **Remote process** — `dap debug --attach host:port --backend <name>`
+- **Process already running (stuck server, live issue)** — attach without restarting:
+  `dap debug --pid <PID> --backend <name>`
+  > Debugger attachment permissions vary by OS signing, process and backend.
+  > Do not disable SIP or other platform protections to make attachment work;
+  > use a signed development build launched under its approved debugger.
+
+**Session isolation:** `--session <name>` keeps concurrent agents from interfering.
+Tip: You might want to use your session id(${CLAUDE_SESSION_ID}) if available.
+
+Run `dap debug --help` for all flags, backends, and examples.
+
+## The Debugging Mindset
+
+Reach for a debugger when reading source alone can't validate the root cause.
+A debugger lets you *observe* what *does* happen: actual values, actual path, actual state.
+When that diverges from what *should* happen, you've found your bug.
+
+**Two strikes, rethink.** If two hypotheses fail at the same location, your mental model is wrong.
+Re-read the code, form a *completely different* theory with different breakpoints.
+
+**Escalate gradually.** Start with `dap eval` to test a quick hypothesis. Use conditional breakpoints
+to filter noise. Fall back to full breakpoints + stepping only when you need interactive control.
+
+**Mimic the user journey.** If you're debugging a user flow, set breakpoints along the path you expect the code to take.
+If you expected `compute()` to be called, but it never is, then the bug is in the caller — not `compute()`, but whatever
+was supposed to call it.
+
+**Set breakpoints instead of prints.** When you feel the urge to print something, set a breakpoint instead.
+
+## Know Your State
+
+Every `dap` execution command returns full context automatically: current location, source, locals, call stack, and
+output. At each stop, ask:
+
+- Do the local variables have the values I expected?
+- Is the call stack showing the code path I expected?
+- Does the output so far reveal anything unexpected?
+
+**Trace causation up the stack.** If a value is wrong at frame 0, check `dap eval "<expr>" --frame 1` to see what the
+caller passed. Keep going up (`--frame 2`, `--frame 3`) until you find the frame where the value first became wrong —
+that's the origin of the bug, not the symptom.
+
+Example output at a stop:
+
+```
+Stopped at compute() · script.py:41
+  39:   def compute(items):
+  40:       result = None
+> 41:       return result
+Locals: items=[]  result=None
+Stack:  main [script.py:10] → compute [script.py:41]
+Output: (none)
+```
+
+If the program exits before hitting your breakpoint:
+
+```
+Program terminated · Exit code: 1
+```
+
+→ Move breakpoints earlier, or restart with `--stop-on-entry`.
+
+## Forming a Hypothesis
+
+Before setting a breakpoint: *"I believe the bug is in X because Y."* A good hypothesis is falsifiable — your next
+observation will confirm or disprove it. No hypothesis yet? Bisect with two breakpoints to narrow the search space, or
+see starting strategies above.
+
+## Setting Breakpoints Strategically
+
+- Set where the problem *begins*, not where it *manifests*
+- Exception at line 80? Root cause is upstream — start earlier
+- Uncertain? Bisect: `--break f:20 --break f:60` — wrong state before or after halves the search space
+
+**Where to break:**
+
+- **Boundaries** — where data crosses a format, representation, or module boundary; state is cleanest here
+- **State transitions** — the line that assigns or mutates the corrupted value
+- **Wrong branch** — the condition whose inputs led to the bad path
+- **Antipatterns** — don't break inside library code; break at the call site instead. Don't use unconditional breaks in
+  tight loops — use conditions.
+
+### Managing Breakpoints Mid-Session
+
+As you learn more, add breakpoints deeper in the suspect code and remove ones that have
+served their purpose — progressive narrowing without restarting:
+
+```bash
+dap continue --break app.py:50              # add breakpoint deeper, then continue
+dap continue --remove-break app.py:20       # drop a breakpoint you're done with
+dap break add app.py:42 app.py:60           # add multiple breakpoints at once
+dap break list                              # see what's set
+dap break clear                             # start fresh
+```
+
+If a breakpoint is on an invalid line or the adapter adjusts it, `dap` warns you in the output.
+
+### Conditional Breakpoints
+
+Stop only when a condition is true — essential for loops, hot paths, and specific input values.
+Syntax: `"file:line:condition"` (always quote).
+
+```bash
+dap debug app.py --break "app.py:42:i == 100"            # skip 99 iterations, stop on the one that matters
+dap debug app.py --break "app.py:30:user_id == 123"      # reproduce a user-specific bug
+dap continue --break "app.py:50:len(items) == 0"         # catch the empty-list case mid-session
+```
+
+### Invariant Breakpoints
+
+Conditional breakpoints as runtime assertions — stop the *moment* something goes wrong:
+
+```bash
+dap debug app.py --break "bank.py:68:balance < 0"          # catch the overdraft
+dap debug app.py --break "pipe.py:30:type(val) != int"     # type violation
+```
+
+## Navigating Execution
+
+At each stop, choose how to advance based on what you suspect:
+
+If you're stepping more than 3 times in a row, you need a breakpoint, not more steps.
+
+```bash
+dap step                         # step over — trust this call, advance to next line
+dap step in                      # step into — suspect what's inside this function
+dap step out                     # step out — you're in the wrong place, return to caller
+dap continue                     # jump to next breakpoint
+dap continue --to file:line      # run to line (temp breakpoint, auto-removed)
+dap context                      # re-inspect current state without stepping
+dap output                       # drain buffered stdout/stderr without full context
+dap inspect <var> --depth N      # expand nested/complex objects
+dap pause                        # interrupt a running/hanging program
+dap restart                      # restart with same args and breakpoints
+dap threads                      # list all threads
+dap thread <id>                  # switch thread context
+```
+
+Each stop shows the current `file:line` so you always know where you are.
+
+Use `dap eval "<expr>"` to probe live state without stepping:
+
+```bash
+dap eval "len(items)"
+dap eval "user.profile.settings"
+dap eval "expected == actual"       # test hypothesis on live state
+dap eval "self.config" --frame 1    # frame 1 = caller (may be a different file)
+```
+
+Avoid eval expressions that call methods with side effects — they mutate program state and can corrupt your debugging
+session. Stick to read-only access unless you're intentionally testing a fix.
+
+## Skipping Ahead
+
+When you need a quick look at a specific line without committing to a permanent breakpoint, use
+`dap continue --to file:line`. It's a disposable breakpoint — stops once, then vanishes. Good for
+"I just want to see what `x` looks like at line 50" without managing breakpoint lifecycle.
+
+## Advanced Scenarios
+
+For advanced scenarios — hangs, concurrency bugs, deeply nested state, loop bisection —
+see `${CLAUDE_SKILL_DIR}/references/advanced-techniques.md`.
+
+## Walkthrough
+
+**Bug: `compute()` returns `None`**
+
+```
+Hypothesis: result not assigned before return
+→ dap debug script.py --break script.py:41
+  Locals: result=None, items=[]   ← wrong, and input is also empty
+
+New hypothesis: caller passing empty list
+→ dap eval "items" --frame 1      → []   ← confirmed
+→ dap step out                    → caller at line 10, no guard for empty input
+→ dap continue --break script.py:8 --remove-break script.py:41
+  ← narrowing: add breakpoint at data source, drop the one we're done with
+  Stopped at main():8, items loaded from config as []
+
+Root cause: missing guard. Fix → dap stop.
+```
+
+**No hypothesis (exception, unknown location):**
+
+```
+Exception: TypeError, location unknown
+→ dap debug script.py --break-on-exception raised
+  Stopped at compute():41, items=None
+Root cause: None passed where list expected.
+```
+
+## Verify Your Fix
+
+While paused at the bug, use `eval` to test your proposed fix expression against the live state. A successful eval tests only that paused state; it does not establish correctness in normal execution. Then edit and `dap restart` to confirm end-to-end.
+
+After applying a fix, re-run the same scenario to verify. `dap restart` re-runs with the same args and
+breakpoints — a fast feedback loop. Don't trust that a fix works until you've observed the correct
+behavior at the same breakpoint where you found the bug.
+
+## Cleanup
+
+The `dap` session is usually automatically terminated when the program exits or after an idle timout.
+When the app is not closed properly (e.g. you killed it while debugging), you can terminate it manually: `dap stop`.
+
+## Limitations
+
+- Use this skill only when the task clearly matches its upstream source and local project context.
+- Verify commands, generated code, dependencies, credentials, and external service behavior before applying changes.
+- Do not treat examples as a substitute for environment-specific tests, security review, or user approval for destructive or costly actions.
+
+
+######## SKILL: bug-reproduction-brief ########
+# Bug Reproduction Brief
+
+Use this skill when a bug report is incomplete, intermittent, environment-specific, or mixed with an assumed cause. The goal is to prove the smallest observable failure before diagnosis or repair begins.
+
+## 1. Record the observed failure
+
+Capture the exact error, incorrect output, timestamp, affected route or command, and the smallest known input. Preserve relevant logs without secrets or personal data. Label second-hand descriptions as unverified.
+
+## 2. Identify the environment
+
+Record only facts you can inspect:
+
+- repository and commit;
+- runtime and package-manager versions;
+- operating system or container;
+- dependency lockfile;
+- relevant feature flags;
+- whether the target is local, test, staging, or production.
+
+Never guess credentials or production configuration.
+
+## 3. Separate expected from actual behaviour
+
+Write two explicit observable statements:
+
+```text
+Expected: [observable result]
+Actual:   [observable result, including status or error]
+```
+
+Do not put the suspected cause in either statement.
+
+## 4. Reduce the reproduction
+
+Start from the reported path, then remove unrelated data, services, and steps one at a time. Keep the smallest fixture that still fails. If the failure stops, restore the last removed condition and record it.
+
+Prefer an isolated test, minimal script, or smallest safe request over reproducing against production.
+
+## 5. Prove repeatability
+
+Run the minimal reproduction at least twice where safe. Record commands and outputs. If the failure is intermittent, report the observed frequency and duration instead of calling it deterministic.
+
+## 6. Stop before repair
+
+A verified reproduction is the deliverable. Do not edit implementation code while building the brief because that can destroy the evidence or mix diagnosis with remediation.
+
+## Output
+
+```markdown
+# Bug Reproduction Brief
+
+- Target and commit:
+- Environment:
+- Expected:
+- Actual:
+- Minimal steps:
+- Minimal fixture:
+- Reproduced: yes / no / intermittent
+- Evidence:
+- Unknowns:
+- Safe next hypothesis to test:
+```
+
+## Safety boundaries
+
+- Do not change production data merely to reproduce a bug.
+- Do not publish secrets, customer records, or private source.
+- Do not claim a root cause from correlation alone.
+- Use read-only or reversible discovery first.
+- Stop after a verified reproduction; diagnosis and repair are separate workflows.
+
+## Example prompt
+
+```text
+Use the Bug Reproduction Brief skill on the failing checkout test. Do not fix it yet. Reduce it to the smallest safe failing fixture and report the exact command evidence, expected result, actual result, and remaining unknowns.
+```
+
+## Source and licence
+
+Adapted from the MIT-licensed workflow at https://github.com/skyestrela/ai-agent-skill-preview.
+
+
+######## SKILL: error-handling-patterns ########
+# Error Handling Patterns
+
+Build resilient applications with robust error handling strategies that gracefully handle failures and provide excellent debugging experiences.
+
+## When to Use This Skill
+
+- Implementing error handling in new features
+- Designing error-resilient APIs
+- Debugging production issues
+- Improving application reliability
+- Creating better error messages for users and developers
+- Implementing retry and circuit breaker patterns
+- Handling async/concurrent errors
+- Building fault-tolerant distributed systems
+
+## Core Concepts
+
+### 1. Error Handling Philosophies
+
+**Exceptions vs Result Types:**
+
+- **Exceptions**: Traditional try-catch, disrupts control flow
+- **Result Types**: Explicit success/failure, functional approach
+- **Error Codes**: C-style, requires discipline
+- **Option/Maybe Types**: For nullable values
+
+**When to Use Each:**
+
+- Exceptions: Unexpected errors, exceptional conditions
+- Result Types: Expected errors, validation failures
+- Panics/Crashes: Unrecoverable errors, programming bugs
+
+### 2. Error Categories
+
+**Recoverable Errors:**
+
+- Network timeouts
+- Missing files
+- Invalid user input
+- API rate limits
+
+**Unrecoverable Errors:**
+
+- Out of memory
+- Stack overflow
+- Programming bugs (null pointer, etc.)
+
+## Detailed patterns and worked examples
+
+Detailed pattern documentation lives in `references/details.md`. Read that file when the navigation tier above is insufficient.
+
+## Best Practices
+
+1. **Fail Fast**: Validate input early, fail quickly
+2. **Preserve Context**: Include stack traces, metadata, timestamps
+3. **Meaningful Messages**: Explain what happened and how to fix it
+4. **Log Appropriately**: Error = log, expected failure = don't spam logs
+5. **Handle at Right Level**: Catch where you can meaningfully handle
+6. **Clean Up Resources**: Use try-finally, context managers, defer
+7. **Don't Swallow Errors**: Log or re-throw, don't silently ignore
+8. **Type-Safe Errors**: Use typed errors when possible
+
+```python
+# Good error handling example
+def process_order(order_id: str) -> Order:
+    """Process order with comprehensive error handling."""
+    try:
+        # Validate input
+        if not order_id:
+            raise ValidationError("Order ID is required")
+
+        # Fetch order
+        order = db.get_order(order_id)
+        if not order:
+            raise NotFoundError("Order", order_id)
+
+        # Process payment
+        try:
+            payment_result = payment_service.charge(order.total)
+        except PaymentServiceError as e:
+            # Log and wrap external service error
+            logger.error(f"Payment failed for order {order_id}: {e}")
+            raise ExternalServiceError(
+                f"Payment processing failed",
+                service="payment_service",
+                details={"order_id": order_id, "amount": order.total}
+            ) from e
+
+        # Update order
+        order.status = "completed"
+        order.payment_id = payment_result.id
+        db.save(order)
+
+        return order
+
+    except ApplicationError:
+        # Re-raise known application errors
+        raise
+    except Exception as e:
+        # Log unexpected errors
+        logger.exception(f"Unexpected error processing order {order_id}")
+        raise ApplicationError(
+            "Order processing failed",
+            code="INTERNAL_ERROR"
+        ) from e
+```
+
+## Common Pitfalls
+
+- **Catching Too Broadly**: `except Exception` hides bugs
+- **Empty Catch Blocks**: Silently swallowing errors
+- **Logging and Re-throwing**: Creates duplicate log entries
+- **Not Cleaning Up**: Forgetting to close files, connections
+- **Poor Error Messages**: "Error occurred" is not helpful
+- **Returning Error Codes**: Use exceptions or Result types
+- **Ignoring Async Errors**: Unhandled promise rejections
+
+
+######## SKILL: python-error-handling ########
+# Python Error Handling
+
+Build robust Python applications with proper input validation, meaningful exceptions, and graceful failure handling. Good error handling makes debugging easier and systems more reliable.
+
+## When to Use This Skill
+
+- Validating user input and API parameters
+- Designing exception hierarchies for applications
+- Handling partial failures in batch operations
+- Converting external data to domain types
+- Building user-friendly error messages
+- Implementing fail-fast validation patterns
+
+## Core Concepts
+
+### 1. Fail Fast
+
+Validate inputs early, before expensive operations. Report all validation errors at once when possible.
+
+### 2. Meaningful Exceptions
+
+Use appropriate exception types with context. Messages should explain what failed, why, and how to fix it.
+
+### 3. Partial Failures
+
+In batch operations, don't let one failure abort everything. Track successes and failures separately.
+
+### 4. Preserve Context
+
+Chain exceptions to maintain the full error trail for debugging.
+
+## Quick Start
+
+```python
+def fetch_page(url: str, page_size: int) -> Page:
+    if not url:
+        raise ValueError("'url' is required")
+    if not 1 <= page_size <= 100:
+        raise ValueError(f"'page_size' must be 1-100, got {page_size}")
+    # Now safe to proceed...
+```
+
+## Fundamental Patterns
+
+### Pattern 1: Early Input Validation
+
+Validate all inputs at API boundaries before any processing begins.
+
+```python
+def process_order(
+    order_id: str,
+    quantity: int,
+    discount_percent: float,
+) -> OrderResult:
+    """Process an order with validation."""
+    # Validate required fields
+    if not order_id:
+        raise ValueError("'order_id' is required")
+
+    # Validate ranges
+    if quantity <= 0:
+        raise ValueError(f"'quantity' must be positive, got {quantity}")
+
+    if not 0 <= discount_percent <= 100:
+        raise ValueError(
+            f"'discount_percent' must be 0-100, got {discount_percent}"
+        )
+
+    # Validation passed, proceed with processing
+    return _process_validated_order(order_id, quantity, discount_percent)
+```
+
+### Pattern 2: Convert to Domain Types Early
+
+Parse strings and external data into typed domain objects at system boundaries.
+
+```python
+from enum import Enum
+
+class OutputFormat(Enum):
+    JSON = "json"
+    CSV = "csv"
+    PARQUET = "parquet"
+
+def parse_output_format(value: str) -> OutputFormat:
+    """Parse string to OutputFormat enum.
+
+    Args:
+        value: Format string from user input.
+
+    Returns:
+        Validated OutputFormat enum member.
+
+    Raises:
+        ValueError: If format is not recognized.
+    """
+    try:
+        return OutputFormat(value.lower())
+    except ValueError:
+        valid_formats = [f.value for f in OutputFormat]
+        raise ValueError(
+            f"Invalid format '{value}'. "
+            f"Valid options: {', '.join(valid_formats)}"
+        )
+
+# Usage at API boundary
+def export_data(data: list[dict], format_str: str) -> bytes:
+    output_format = parse_output_format(format_str)  # Fail fast
+    # Rest of function uses typed OutputFormat
+    ...
+```
+
+### Pattern 3: Pydantic for Complex Validation
+
+Use Pydantic models for structured input validation with automatic error messages.
+
+```python
+from pydantic import BaseModel, Field, field_validator
+
+class CreateUserInput(BaseModel):
+    """Input model for user creation."""
+
+    email: str = Field(..., min_length=5, max_length=255)
+    name: str = Field(..., min_length=1, max_length=100)
+    age: int = Field(ge=0, le=150)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email_format(cls, v: str) -> str:
+        if "@" not in v or "." not in v.split("@")[-1]:
+            raise ValueError("Invalid email format")
+        return v.lower()
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, v: str) -> str:
+        return v.strip().title()
+
+# Usage
+try:
+    user_input = CreateUserInput(
+        email="user@example.com",
+        name="john doe",
+        age=25,
+    )
+except ValidationError as e:
+    # Pydantic provides detailed error information
+    print(e.errors())
+```
+
+### Pattern 4: Map Errors to Standard Exceptions
+
+Use Python's built-in exception types appropriately, adding context as needed.
+
+| Failure Type | Exception | Example |
+|--------------|-----------|---------|
+| Invalid input | `ValueError` | Bad parameter values |
+| Wrong type | `TypeError` | Expected string, got int |
+| Missing item | `KeyError` | Dict key not found |
+| Operational failure | `RuntimeError` | Service unavailable |
+| Timeout | `TimeoutError` | Operation took too long |
+| File not found | `FileNotFoundError` | Path doesn't exist |
+| Permission denied | `PermissionError` | Access forbidden |
+
+```python
+# Good: Specific exception with context
+raise ValueError(f"'page_size' must be 1-100, got {page_size}")
+
+# Avoid: Generic exception, no context
+raise Exception("Invalid parameter")
+```
+
+## Detailed worked examples and patterns
+
+Detailed sections (starting with `## Advanced Patterns`) live in `references/details.md`. Read that file when the navigation summary above is insufficient.
+
+## Best Practices Summary
+
+1. **Validate early** - Check inputs before expensive operations
+2. **Use specific exceptions** - `ValueError`, `TypeError`, not generic `Exception`
+3. **Include context** - Messages should explain what, why, and how to fix
+4. **Convert types at boundaries** - Parse strings to enums/domain types early
+5. **Chain exceptions** - Use `raise ... from e` to preserve debug info
+6. **Handle partial failures** - Don't abort batches on single item errors
+7. **Use Pydantic** - For complex input validation with structured errors
+8. **Document failure modes** - Docstrings should list possible exceptions
+9. **Log with context** - Include IDs, counts, and other debugging info
+10. **Test error paths** - Verify exceptions are raised correctly
+
+
+######## SKILL: python-testing-patterns ########
+# Python Testing Patterns
+
+Comprehensive guide to implementing robust testing strategies in Python using pytest, fixtures, mocking, parameterization, and test-driven development practices.
+
+## When to Use This Skill
+
+- Writing unit tests for Python code
+- Setting up test suites and test infrastructure
+- Implementing test-driven development (TDD)
+- Creating integration tests for APIs and services
+- Mocking external dependencies and services
+- Testing async code and concurrent operations
+- Setting up continuous testing in CI/CD
+- Implementing property-based testing
+- Testing database operations
+- Debugging failing tests
+
+## Core Concepts
+
+### 1. Test Types
+
+- **Unit Tests**: Test individual functions/classes in isolation
+- **Integration Tests**: Test interaction between components
+- **Functional Tests**: Test complete features end-to-end
+- **Performance Tests**: Measure speed and resource usage
+
+### 2. Test Structure (AAA Pattern)
+
+- **Arrange**: Set up test data and preconditions
+- **Act**: Execute the code under test
+- **Assert**: Verify the results
+
+### 3. Test Coverage
+
+- Measure what code is exercised by tests
+- Identify untested code paths
+- Aim for meaningful coverage, not just high percentages
+
+### 4. Test Isolation
+
+- Tests should be independent
+- No shared state between tests
+- Each test should clean up after itself
+
+## Quick Start
+
+```python
+# test_example.py
+def add(a, b):
+    return a + b
+
+def test_add():
+    """Basic test example."""
+    result = add(2, 3)
+    assert result == 5
+
+def test_add_negative():
+    """Test with negative numbers."""
+    assert add(-1, 1) == 0
+
+# Run with: pytest test_example.py
+```
+
+## Detailed patterns and worked examples
+
+Detailed pattern documentation lives in `references/details.md`. Read that file when the navigation tier above is insufficient.
+
+## Testing Best Practices
+
+### Test Organization
+
+```python
+# tests/
+#   __init__.py
+#   conftest.py           # Shared fixtures
+#   test_unit/            # Unit tests
+#     test_models.py
+#     test_utils.py
+#   test_integration/     # Integration tests
+#     test_api.py
+#     test_database.py
+#   test_e2e/            # End-to-end tests
+#     test_workflows.py
+```
+
+### Test Naming Convention
+
+A common pattern: `test_<unit>_<scenario>_<expected_outcome>`. Adapt to your team's preferences.
+
+```python
+# Pattern: test_<unit>_<scenario>_<expected>
+def test_create_user_with_valid_data_returns_user():
+    ...
+
+def test_create_user_with_duplicate_email_raises_conflict():
+    ...
+
+def test_get_user_with_unknown_id_returns_none():
+    ...
+
+# Good test names - clear and descriptive
+def test_user_creation_with_valid_data():
+    """Clear name describes what is being tested."""
+    pass
+
+def test_login_fails_with_invalid_password():
+    """Name describes expected behavior."""
+    pass
+
+def test_api_returns_404_for_missing_resource():
+    """Specific about inputs and expected outcomes."""
+    pass
+
+# Bad test names - avoid these
+def test_1():  # Not descriptive
+    pass
+
+def test_user():  # Too vague
+    pass
+
+def test_function():  # Doesn't explain what's tested
+    pass
+```
+
+### Testing Retry Behavior
+
+Verify that retry logic works correctly using mock side effects.
+
+```python
+from unittest.mock import Mock
+
+def test_retries_on_transient_error():
+    """Test that service retries on transient failures."""
+    client = Mock()
+    # Fail twice, then succeed
+    client.request.side_effect = [
+        ConnectionError("Failed"),
+        ConnectionError("Failed"),
+        {"status": "ok"},
+    ]
+
+    service = ServiceWithRetry(client, max_retries=3)
+    result = service.fetch()
+
+    assert result == {"status": "ok"}
+    assert client.request.call_count == 3
+
+def test_gives_up_after_max_retries():
+    """Test that service stops retrying after max attempts."""
+    client = Mock()
+    client.request.side_effect = ConnectionError("Failed")
+
+    service = ServiceWithRetry(client, max_retries=3)
+
+    with pytest.raises(ConnectionError):
+        service.fetch()
+
+    assert client.request.call_count == 3
+
+def test_does_not_retry_on_permanent_error():
+    """Test that permanent errors are not retried."""
+    client = Mock()
+    client.request.side_effect = ValueError("Invalid input")
+
+    service = ServiceWithRetry(client, max_retries=3)
+
+    with pytest.raises(ValueError):
+        service.fetch()
+
+    # Only called once - no retry for ValueError
+    assert client.request.call_count == 1
+```
+
+### Mocking Time with Freezegun
+
+Use freezegun to control time in tests for predictable time-dependent behavior.
+
+```python
+from freezegun import freeze_time
+from datetime import datetime, timedelta
+
+@freeze_time("2026-01-15 10:00:00")
+def test_token_expiry():
+    """Test token expires at correct time."""
+    token = create_token(expires_in_seconds=3600)
+    assert token.expires_at == datetime(2026, 1, 15, 11, 0, 0)
+
+@freeze_time("2026-01-15 10:00:00")
+def test_is_expired_returns_false_before_expiry():
+    """Test token is not expired when within validity period."""
+    token = create_token(expires_in_seconds=3600)
+    assert not token.is_expired()
+
+@freeze_time("2026-01-15 12:00:00")
+def test_is_expired_returns_true_after_expiry():
+    """Test token is expired after validity period."""
+    token = Token(expires_at=datetime(2026, 1, 15, 11, 30, 0))
+    assert token.is_expired()
+
+def test_with_time_travel():
+    """Test behavior across time using freeze_time context."""
+    with freeze_time("2026-01-01") as frozen_time:
+        item = create_item()
+        assert item.created_at == datetime(2026, 1, 1)
+
+        # Move forward in time
+        frozen_time.move_to("2026-01-15")
+        assert item.age_days == 14
+```
+
+### Test Markers
+
+```python
+# test_markers.py
+import pytest
+
+@pytest.mark.slow
+def test_slow_operation():
+    """Mark slow tests."""
+    import time
+    time.sleep(2)
+
+@pytest.mark.integration
+def test_database_integration():
+    """Mark integration tests."""
+    pass
+
+@pytest.mark.skip(reason="Feature not implemented yet")
+def test_future_feature():
+    """Skip tests temporarily."""
+    pass
+
+@pytest.mark.skipif(os.name == "nt", reason="Unix only test")
+def test_unix_specific():
+    """Conditional skip."""
+    pass
+
+@pytest.mark.xfail(reason="Known bug #123")
+def test_known_bug():
+    """Mark expected failures."""
+    assert False
+
+# Run with:
+# pytest -m slow          # Run only slow tests
+# pytest -m "not slow"    # Skip slow tests
+# pytest -m integration   # Run integration tests
+```
+
+### Coverage Reporting
+
+```bash
+# Install coverage
+pip install pytest-cov
+
+# Run tests with coverage
+pytest --cov=myapp tests/
+
+# Generate HTML report
+pytest --cov=myapp --cov-report=html tests/
+
+# Fail if coverage below threshold
+pytest --cov=myapp --cov-fail-under=80 tests/
+
+# Show missing lines
+pytest --cov=myapp --cov-report=term-missing tests/
+```
+
+For advanced patterns (async testing, monkeypatching, property-based testing, database testing, CI/CD integration, and configuration), see [references/advanced-patterns.md](references/advanced-patterns.md)
+
+
+######## SKILL: python-anti-patterns ########
+# Python Anti-Patterns Checklist
+
+A reference checklist of common mistakes and anti-patterns in Python code. Review this before finalizing implementations to catch issues early.
+
+## When to Use This Skill
+
+- Reviewing code before merge
+- Debugging mysterious issues
+- Teaching or learning Python best practices
+- Establishing team coding standards
+- Refactoring legacy code
+
+**Note:** This skill focuses on what to avoid. For guidance on positive patterns and architecture, see the `python-design-patterns` skill.
+
+## Infrastructure Anti-Patterns
+
+### Scattered Timeout/Retry Logic
+
+```python
+# BAD: Timeout logic duplicated everywhere
+def fetch_user(user_id):
+    try:
+        return requests.get(url, timeout=30)
+    except Timeout:
+        logger.warning("Timeout fetching user")
+        return None
+
+def fetch_orders(user_id):
+    try:
+        return requests.get(url, timeout=30)
+    except Timeout:
+        logger.warning("Timeout fetching orders")
+        return None
+```
+
+**Fix:** Centralize in decorators or client wrappers.
+
+```python
+# GOOD: Centralized retry logic
+@retry(stop=stop_after_attempt(3), wait=wait_exponential())
+def http_get(url: str) -> Response:
+    return requests.get(url, timeout=30)
+```
+
+### Double Retry
+
+```python
+# BAD: Retrying at multiple layers
+@retry(max_attempts=3)  # Application retry
+def call_service():
+    return client.request()  # Client also has retry configured!
+```
+
+**Fix:** Retry at one layer only. Know your infrastructure's retry behavior.
+
+### Hard-Coded Configuration
+
+```python
+# BAD: Secrets and config in code
+DB_HOST = "prod-db.example.com"
+API_KEY = "sk-12345"
+
+def connect():
+    return psycopg.connect(f"host={DB_HOST}...")
+```
+
+**Fix:** Use environment variables with typed settings.
+
+```python
+# GOOD
+from pydantic_settings import BaseSettings
+
+class Settings(BaseSettings):
+    db_host: str = Field(alias="DB_HOST")
+    api_key: str = Field(alias="API_KEY")
+
+settings = Settings()
+```
+
+## Architecture Anti-Patterns
+
+### Exposed Internal Types
+
+```python
+# BAD: Leaking ORM model to API
+@app.get("/users/{id}")
+def get_user(id: str) -> UserModel:  # SQLAlchemy model
+    return db.query(UserModel).get(id)
+```
+
+**Fix:** Use DTOs/response models.
+
+```python
+# GOOD
+@app.get("/users/{id}")
+def get_user(id: str) -> UserResponse:
+    user = db.query(UserModel).get(id)
+    return UserResponse.from_orm(user)
+```
+
+### Mixed I/O and Business Logic
+
+```python
+# BAD: SQL embedded in business logic
+def calculate_discount(user_id: str) -> float:
+    user = db.query("SELECT * FROM users WHERE id = ?", user_id)
+    orders = db.query("SELECT * FROM orders WHERE user_id = ?", user_id)
+    # Business logic mixed with data access
+    if len(orders) > 10:
+        return 0.15
+    return 0.0
+```
+
+**Fix:** Repository pattern. Keep business logic pure.
+
+```python
+# GOOD
+def calculate_discount(user: User, orders: list[Order]) -> float:
+    # Pure business logic, easily testable
+    if len(orders) > 10:
+        return 0.15
+    return 0.0
+```
+
+## Error Handling Anti-Patterns
+
+### Bare Exception Handling
+
+```python
+# BAD: Swallowing all exceptions
+try:
+    process()
+except Exception:
+    pass  # Silent failure - bugs hidden forever
+```
+
+**Fix:** Catch specific exceptions. Log or handle appropriately.
+
+```python
+# GOOD
+try:
+    process()
+except ConnectionError as e:
+    logger.warning("Connection failed, will retry", error=str(e))
+    raise
+except ValueError as e:
+    logger.error("Invalid input", error=str(e))
+    raise BadRequestError(str(e))
+```
+
+### Ignored Partial Failures
+
+```python
+# BAD: Stops on first error
+def process_batch(items):
+    results = []
+    for item in items:
+        result = process(item)  # Raises on error - batch aborted
+        results.append(result)
+    return results
+```
+
+**Fix:** Capture both successes and failures.
+
+```python
+# GOOD
+def process_batch(items) -> BatchResult:
+    succeeded = {}
+    failed = {}
+    for idx, item in enumerate(items):
+        try:
+            succeeded[idx] = process(item)
+        except Exception as e:
+            failed[idx] = e
+    return BatchResult(succeeded, failed)
+```
+
+### Missing Input Validation
+
+```python
+# BAD: No validation
+def create_user(data: dict):
+    return User(**data)  # Crashes deep in code on bad input
+```
+
+**Fix:** Validate early at API boundaries.
+
+```python
+# GOOD
+def create_user(data: dict) -> User:
+    validated = CreateUserInput.model_validate(data)
+    return User.from_input(validated)
+```
+
+## Resource Anti-Patterns
+
+### Unclosed Resources
+
+```python
+# BAD: File never closed
+def read_file(path):
+    f = open(path)
+    return f.read()  # What if this raises?
+```
+
+**Fix:** Use context managers.
+
+```python
+# GOOD
+def read_file(path):
+    with open(path) as f:
+        return f.read()
+```
+
+### Blocking in Async
+
+```python
+# BAD: Blocks the entire event loop
+async def fetch_data():
+    time.sleep(1)  # Blocks everything!
+    response = requests.get(url)  # Also blocks!
+```
+
+**Fix:** Use async-native libraries.
+
+```python
+# GOOD
+async def fetch_data():
+    await asyncio.sleep(1)
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url)
+```
+
+## Type Safety Anti-Patterns
+
+### Missing Type Hints
+
+```python
+# BAD: No types
+def process(data):
+    return data["value"] * 2
+```
+
+**Fix:** Annotate all public functions.
+
+```python
+# GOOD
+def process(data: dict[str, int]) -> int:
+    return data["value"] * 2
+```
+
+### Untyped Collections
+
+```python
+# BAD: Generic list without type parameter
+def get_users() -> list:
+    ...
+```
+
+**Fix:** Use type parameters.
+
+```python
+# GOOD
+def get_users() -> list[User]:
+    ...
+```
+
+## Testing Anti-Patterns
+
+### Only Testing Happy Paths
+
+```python
+# BAD: Only tests success case
+def test_create_user():
+    user = service.create_user(valid_data)
+    assert user.id is not None
+```
+
+**Fix:** Test error conditions and edge cases.
+
+```python
+# GOOD
+def test_create_user_success():
+    user = service.create_user(valid_data)
+    assert user.id is not None
+
+def test_create_user_invalid_email():
+    with pytest.raises(ValueError, match="Invalid email"):
+        service.create_user(invalid_email_data)
+
+def test_create_user_duplicate_email():
+    service.create_user(valid_data)
+    with pytest.raises(ConflictError):
+        service.create_user(valid_data)
+```
+
+### Over-Mocking
+
+```python
+# BAD: Mocking everything
+def test_user_service():
+    mock_repo = Mock()
+    mock_cache = Mock()
+    mock_logger = Mock()
+    mock_metrics = Mock()
+    # Test doesn't verify real behavior
+```
+
+**Fix:** Use integration tests for critical paths. Mock only external services.
+
+## Quick Review Checklist
+
+Before finalizing code, verify:
+
+- [ ] No scattered timeout/retry logic (centralized)
+- [ ] No double retry (app + infrastructure)
+- [ ] No hard-coded configuration or secrets
+- [ ] No exposed internal types (ORM models, protobufs)
+- [ ] No mixed I/O and business logic
+- [ ] No bare `except Exception: pass`
+- [ ] No ignored partial failures in batches
+- [ ] No missing input validation
+- [ ] No unclosed resources (using context managers)
+- [ ] No blocking calls in async code
+- [ ] All public functions have type hints
+- [ ] Collections have type parameters
+- [ ] Error paths are tested
+- [ ] Edge cases are covered
+
+## Common Fixes Summary
+
+| Anti-Pattern | Fix |
+|-------------|-----|
+| Scattered retry logic | Centralized decorators |
+| Hard-coded config | Environment variables + pydantic-settings |
+| Exposed ORM models | DTO/response schemas |
+| Mixed I/O + logic | Repository pattern |
+| Bare except | Catch specific exceptions |
+| Batch stops on error | Return BatchResult with successes/failures |
+| No validation | Validate at boundaries with Pydantic |
+| Unclosed resources | Context managers |
+| Blocking in async | Async-native libraries |
+| Missing types | Type annotations on all public APIs |
+| Only happy path tests | Test errors and edge cases |
+
+
+######## SKILL: python-design-patterns ########
+# Python Design Patterns
+
+Write maintainable Python code using fundamental design principles. These patterns help you build systems that are easy to understand, test, and modify.
+
+## When to Use This Skill
+
+- Designing new components or services
+- Refactoring complex or tangled code
+- Deciding whether to create an abstraction
+- Choosing between inheritance and composition
+- Evaluating code complexity and coupling
+- Planning modular architectures
+
+## Core Concepts
+
+### 1. KISS (Keep It Simple)
+
+Choose the simplest solution that works. Complexity must be justified by concrete requirements.
+
+### 2. Single Responsibility (SRP)
+
+Each unit should have one reason to change. Separate concerns into focused components.
+
+### 3. Composition Over Inheritance
+
+Build behavior by combining objects, not extending classes.
+
+### 4. Rule of Three
+
+Wait until you have three instances before abstracting. Duplication is often better than premature abstraction.
+
+## Quick Start
+
+```python
+# Simple beats clever
+# Instead of a factory/registry pattern:
+FORMATTERS = {"json": JsonFormatter, "csv": CsvFormatter}
+
+def get_formatter(name: str) -> Formatter:
+    return FORMATTERS[name]()
+```
+
+## Detailed patterns and worked examples
+
+Detailed pattern documentation lives in `references/details.md`. Read that file when the navigation tier above is insufficient.
+
+## Best Practices Summary
+
+1. **Keep it simple** - Choose the simplest solution that works
+2. **Single responsibility** - Each unit has one reason to change
+3. **Separate concerns** - Distinct layers with clear purposes
+4. **Compose, don't inherit** - Combine objects for flexibility
+5. **Rule of three** - Wait before abstracting
+6. **Keep functions small** - 20-50 lines (varies by complexity), one purpose
+7. **Inject dependencies** - Constructor injection for testability
+8. **Delete before abstracting** - Remove dead code, then consider patterns
+9. **Test each layer** - Isolated tests for each concern
+10. **Explicit over clever** - Readable code beats elegant code
+
+## Troubleshooting
+
+**A class is growing and seems to have multiple responsibilities, but splitting it feels wrong.**
+Apply the "reason to change" test: list every change that could require editing this class. If the list has items from different domains (e.g., HTTP parsing AND business rules AND formatting), split it. If all changes stem from the same domain concern, the class may be appropriately sized.
+
+**Injecting all dependencies through the constructor is producing constructors with 7+ parameters.**
+This is a sign of too many responsibilities in one class, not a problem with dependency injection. Split the class into smaller units first, then each constructor naturally becomes smaller.
+
+**Composition is producing deeply nested wrapper objects that are hard to trace.**
+Keep the composition shallow (2-3 levels). If wrapping is the only mechanism, consider whether a Protocol-based approach or simple function composition would be cleaner than a chain of decorator objects.
+
+**The rule of three says not to abstract yet, but the duplication is causing bugs when one copy is updated but not the other.**
+Duplication that diverges in dangerous ways should be abstracted sooner. The rule of three is a heuristic, not a law. If the copies are already diverging incorrectly, extract immediately and add a test that exercises the shared behavior.
+
+**A service layer is importing from the API layer, breaking the dependency direction.**
+This is a layering violation. The service layer must not import from handlers. Introduce a shared types/models layer that both can import from, keeping the dependency arrow pointing downward (API → Service → Repository).
+
+## Related Skills
+
+- [python-testing-patterns](../python-testing-patterns/SKILL.md) — Test each layer in isolation using the dependency injection structure established here
+- [python-project-structure](../python-project-structure/SKILL.md) — Organize modules and directory layout so layer boundaries are explicit from the start
+
+
+######## SKILL: python-resource-management ########
+# Python Resource Management
+
+Manage resources deterministically using context managers. Resources like database connections, file handles, and network sockets should be released reliably, even when exceptions occur.
+
+## When to Use This Skill
+
+- Managing database connections and connection pools
+- Working with file handles and I/O
+- Implementing custom context managers
+- Building streaming responses with state
+- Handling nested resource cleanup
+- Creating async context managers
+
+## Core Concepts
+
+### 1. Context Managers
+
+The `with` statement ensures resources are released automatically, even on exceptions.
+
+### 2. Protocol Methods
+
+`__enter__`/`__exit__` for sync, `__aenter__`/`__aexit__` for async resource management.
+
+### 3. Unconditional Cleanup
+
+`__exit__` always runs, regardless of whether an exception occurred.
+
+### 4. Exception Handling
+
+Return `True` from `__exit__` to suppress exceptions, `False` to propagate them.
+
+## Quick Start
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def managed_resource():
+    resource = acquire_resource()
+    try:
+        yield resource
+    finally:
+        resource.cleanup()
+
+with managed_resource() as r:
+    r.do_work()
+```
+
+## Fundamental Patterns
+
+### Pattern 1: Class-Based Context Manager
+
+Implement the context manager protocol for complex resources.
+
+```python
+class DatabaseConnection:
+    """Database connection with automatic cleanup."""
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+        self._conn: Connection | None = None
+
+    def connect(self) -> None:
+        """Establish database connection."""
+        self._conn = psycopg.connect(self._dsn)
+
+    def close(self) -> None:
+        """Close connection if open."""
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+    def __enter__(self) -> "DatabaseConnection":
+        """Enter context: connect and return self."""
+        self.connect()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        """Exit context: always close connection."""
+        self.close()
+
+# Usage with context manager (preferred)
+with DatabaseConnection(dsn) as db:
+    result = db.execute(query)
+
+# Manual management when needed
+db = DatabaseConnection(dsn)
+db.connect()
+try:
+    result = db.execute(query)
+finally:
+    db.close()
+```
+
+### Pattern 2: Async Context Manager
+
+For async resources, implement the async protocol.
+
+```python
+class AsyncDatabasePool:
+    """Async database connection pool."""
+
+    def __init__(self, dsn: str, min_size: int = 1, max_size: int = 10) -> None:
+        self._dsn = dsn
+        self._min_size = min_size
+        self._max_size = max_size
+        self._pool: asyncpg.Pool | None = None
+
+    async def __aenter__(self) -> "AsyncDatabasePool":
+        """Create connection pool."""
+        self._pool = await asyncpg.create_pool(
+            self._dsn,
+            min_size=self._min_size,
+            max_size=self._max_size,
+        )
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        """Close all connections in pool."""
+        if self._pool is not None:
+            await self._pool.close()
+
+    async def execute(self, query: str, *args) -> list[dict]:
+        """Execute query using pooled connection."""
+        async with self._pool.acquire() as conn:
+            return await conn.fetch(query, *args)
+
+# Usage
+async with AsyncDatabasePool(dsn) as pool:
+    users = await pool.execute("SELECT * FROM users WHERE active = $1", True)
+```
+
+### Pattern 3: Using @contextmanager Decorator
+
+Simplify context managers with the decorator for straightforward cases.
+
+```python
+from contextlib import contextmanager, asynccontextmanager
+import time
+import structlog
+
+logger = structlog.get_logger()
+
+@contextmanager
+def timed_block(name: str):
+    """Time a block of code."""
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        elapsed = time.perf_counter() - start
+        logger.info(f"{name} completed", duration_seconds=round(elapsed, 3))
+
+# Usage
+with timed_block("data_processing"):
+    process_large_dataset()
+
+@asynccontextmanager
+async def database_transaction(conn: AsyncConnection):
+    """Manage database transaction."""
+    await conn.execute("BEGIN")
+    try:
+        yield conn
+        await conn.execute("COMMIT")
+    except BaseException:  # also roll back on asyncio.CancelledError
+        await conn.execute("ROLLBACK")
+        raise
+
+# Usage
+async with database_transaction(conn) as tx:
+    await tx.execute("INSERT INTO users ...")
+    await tx.execute("INSERT INTO audit_log ...")
+```
+
+### Pattern 4: Unconditional Resource Release
+
+Always clean up resources in `__exit__`, regardless of exceptions.
+
+```python
+class FileProcessor:
+    """Process file with guaranteed cleanup."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+        self._file: IO | None = None
+        self._temp_files: list[Path] = []
+
+    def __enter__(self) -> "FileProcessor":
+        self._file = open(self._path, "r")
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
+        """Clean up all resources unconditionally."""
+        # Close main file
+        if self._file is not None:
+            self._file.close()
+
+        # Clean up any temporary files
+        for temp_file in self._temp_files:
+            try:
+                temp_file.unlink()
+            except OSError:
+                pass  # Best effort cleanup
+
+        # Return None/False to propagate any exception
+```
+
+## Detailed worked examples and patterns
+
+Detailed sections (starting with `## Advanced Patterns`) live in `references/details.md`. Read that file when the navigation summary above is insufficient.
+
+## Best Practices Summary
+
+1. **Always use context managers** - For any resource that needs cleanup
+2. **Clean up unconditionally** - `__exit__` runs even on exception
+3. **Don't suppress unexpectedly** - Return `False` unless suppression is intentional
+4. **Use @contextmanager** - For simple resource patterns
+5. **Implement both protocols** - Support `with` and manual management
+6. **Use ExitStack** - For dynamic numbers of resources
+7. **Accumulate efficiently** - List + join, not string concatenation
+8. **Track metrics** - Time-to-first-byte matters for streaming
+9. **Document behavior** - Especially exception suppression
+10. **Test cleanup paths** - Verify resources are released on errors
+
+
+######## SKILL: python-patterns ########
+# Python Patterns
+
+> This skill provides comprehensive Python patterns extending common design principles with Python-specific idioms.
+
+## Protocol (Duck Typing)
+
+Use `Protocol` for structural subtyping (duck typing with type hints):
+
+```python
+from typing import Protocol
+
+class Repository(Protocol):
+    def find_by_id(self, id: str) -> dict | None: ...
+    def save(self, entity: dict) -> dict: ...
+
+# Any class with these methods satisfies the protocol
+class UserRepository:
+    def find_by_id(self, id: str) -> dict | None:
+        # implementation
+        pass
+
+    def save(self, entity: dict) -> dict:
+        # implementation
+        pass
+
+def process_entity(repo: Repository, id: str) -> None:
+    entity = repo.find_by_id(id)
+    # ... process
+```
+
+**Benefits:**
+- Type safety without inheritance
+- Flexible, loosely coupled code
+- Easy testing and mocking
+
+## Dataclasses as DTOs
+
+Use `dataclass` for data transfer objects and value objects:
+
+```python
+from dataclasses import dataclass, field
+from typing import Optional
+
+@dataclass
+class CreateUserRequest:
+    name: str
+    email: str
+    age: Optional[int] = None
+    tags: list[str] = field(default_factory=list)
+
+@dataclass(frozen=True)
+class User:
+    """Immutable user entity"""
+    id: str
+    name: str
+    email: str
+```
+
+**Features:**
+- Auto-generated `__init__`, `__repr__`, `__eq__`
+- `frozen=True` for immutability
+- `field()` for complex defaults
+- Type hints for validation
+
+## Context Managers
+
+Use context managers (`with` statement) for resource management:
+
+```python
+from contextlib import contextmanager
+from typing import Generator
+
+@contextmanager
+def database_transaction(db) -> Generator[None, None, None]:
+    """Context manager for database transactions"""
+    try:
+        yield
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+# Usage
+with database_transaction(db):
+    db.execute("INSERT INTO users ...")
+```
+
+**Class-based context manager:**
+
+```python
+class FileProcessor:
+    def __init__(self, filename: str):
+        self.filename = filename
+        self.file = None
+
+    def __enter__(self):
+        self.file = open(self.filename, 'r')
+        return self.file
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self.file:
+            self.file.close()
+        return False  # Don't suppress exceptions
+```
+
+## Generators
+
+Use generators for lazy evaluation and memory-efficient iteration:
+
+```python
+def read_large_file(filename: str):
+    """Generator for reading large files line by line"""
+    with open(filename, 'r') as f:
+        for line in f:
+            yield line.strip()
+
+# Memory-efficient processing
+for line in read_large_file('huge.txt'):
+    process(line)
+```
+
+**Generator expressions:**
+
+```python
+# Instead of list comprehension
+squares = (x**2 for x in range(1000000))  # Lazy evaluation
+
+# Pipeline pattern
+numbers = (x for x in range(100))
+evens = (x for x in numbers if x % 2 == 0)
+squares = (x**2 for x in evens)
+```
+
+## Decorators
+
+### Function Decorators
+
+```python
+from functools import wraps
+import time
+
+def timing(func):
+    """Decorator to measure execution time"""
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        start = time.time()
+        result = func(*args, **kwargs)
+        end = time.time()
+        print(f"{func.__name__} took {end - start:.2f}s")
+        return result
+    return wrapper
+
+@timing
+def slow_function():
+    time.sleep(1)
+```
+
+### Class Decorators
+
+```python
+def singleton(cls):
+    """Decorator to make a class a singleton"""
+    instances = {}
+
+    @wraps(cls)
+    def get_instance(*args, **kwargs):
+        if cls not in instances:
+            instances[cls] = cls(*args, **kwargs)
+        return instances[cls]
+
+    return get_instance
+
+@singleton
+class Config:
+    pass
+```
+
+## Async/Await
+
+### Async Functions
+
+```python
+import asyncio
+from typing import List
+
+async def fetch_user(user_id: str) -> dict:
+    """Async function for I/O-bound operations"""
+    await asyncio.sleep(0.1)  # Simulate network call
+    return {"id": user_id, "name": "Alice"}
+
+async def fetch_all_users(user_ids: List[str]) -> List[dict]:
+    """Concurrent execution with asyncio.gather"""
+    tasks = [fetch_user(uid) for uid in user_ids]
+    return await asyncio.gather(*tasks)
+
+# Run async code
+asyncio.run(fetch_all_users(["1", "2", "3"]))
+```
+
+### Async Context Managers
+
+```python
+class AsyncDatabase:
+    async def __aenter__(self):
+        await self.connect()
+        return self
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await self.disconnect()
+
+async with AsyncDatabase() as db:
+    await db.query("SELECT * FROM users")
+```
+
+## Type Hints
+
+### Advanced Type Hints
+
+```python
+from typing import TypeVar, Generic, Callable, ParamSpec, Concatenate
+
+T = TypeVar('T')
+P = ParamSpec('P')
+
+class Repository(Generic[T]):
+    """Generic repository pattern"""
+    def __init__(self, entity_type: type[T]):
+        self.entity_type = entity_type
+
+    def find_by_id(self, id: str) -> T | None:
+        # implementation
+        pass
+
+# Type-safe decorator
+def log_call(func: Callable[P, T]) -> Callable[P, T]:
+    @wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        print(f"Calling {func.__name__}")
+        return func(*args, **kwargs)
+    return wrapper
+```
+
+### Union Types (Python 3.10+)
+
+```python
+def process(value: str | int | None) -> str:
+    match value:
+        case str():
+            return value.upper()
+        case int():
+            return str(value)
+        case None:
+            return "empty"
+```
+
+## Dependency Injection
+
+### Constructor Injection
+
+```python
+class UserService:
+    def __init__(
+        self,
+        repository: Repository,
+        logger: Logger,
+        cache: Cache | None = None
+    ):
+        self.repository = repository
+        self.logger = logger
+        self.cache = cache
+
+    def get_user(self, user_id: str) -> User | None:
+        if self.cache:
+            cached = self.cache.get(user_id)
+            if cached:
+                return cached
+
+        user = self.repository.find_by_id(user_id)
+        if user and self.cache:
+            self.cache.set(user_id, user)
+
+        return user
+```
+
+## Package Organization
+
+### Project Structure
+
+```
+project/
+├── src/
+│   └── mypackage/
+│       ├── __init__.py
+│       ├── domain/          # Business logic
+│       │   ├── __init__.py
+│       │   └── models.py
+│       ├── services/        # Application services
+│       │   ├── __init__.py
+│       │   └── user_service.py
+│       └── infrastructure/  # External dependencies
+│           ├── __init__.py
+│           └── database.py
+├── tests/
+│   ├── unit/
+│   └── integration/
+├── pyproject.toml
+└── README.md
+```
+
+### Module Exports
+
+```python
+# __init__.py
+from .models import User, Product
+from .services import UserService
+
+__all__ = ['User', 'Product', 'UserService']
+```
+
+## Error Handling
+
+### Custom Exceptions
+
+```python
+class DomainError(Exception):
+    """Base exception for domain errors"""
+    pass
+
+class UserNotFoundError(DomainError):
+    """Raised when user is not found"""
+    def __init__(self, user_id: str):
+        self.user_id = user_id
+        super().__init__(f"User {user_id} not found")
+
+class ValidationError(DomainError):
+    """Raised when validation fails"""
+    def __init__(self, field: str, message: str):
+        self.field = field
+        self.message = message
+        super().__init__(f"{field}: {message}")
+```
+
+### Exception Groups (Python 3.11+)
+
+```python
+try:
+    # Multiple operations
+    pass
+except* ValueError as eg:
+    # Handle all ValueError instances
+    for exc in eg.exceptions:
+        print(f"ValueError: {exc}")
+except* TypeError as eg:
+    # Handle all TypeError instances
+    for exc in eg.exceptions:
+        print(f"TypeError: {exc}")
+```
+
+## Property Decorators
+
+```python
+class User:
+    def __init__(self, name: str):
+        self._name = name
+        self._email = None
+
+    @property
+    def name(self) -> str:
+        """Read-only property"""
+        return self._name
+
+    @property
+    def email(self) -> str | None:
+        return self._email
+
+    @email.setter
+    def email(self, value: str) -> None:
+        if '@' not in value:
+            raise ValueError("Invalid email")
+        self._email = value
+```
+
+## Functional Programming
+
+### Higher-Order Functions
+
+```python
+from functools import reduce
+from typing import Callable, TypeVar
+
+T = TypeVar('T')
+U = TypeVar('U')
+
+def pipe(*functions: Callable) -> Callable:
+    """Compose functions left to right"""
+    def inner(arg):
+        return reduce(lambda x, f: f(x), functions, arg)
+    return inner
+
+# Usage
+process = pipe(
+    str.strip,
+    str.lower,
+    lambda s: s.replace(' ', '_')
+)
+result = process("  Hello World  ")  # "hello_world"
+```
+
+## When to Use This Skill
+
+- Designing Python APIs and packages
+- Implementing async/concurrent systems
+- Structuring Python projects
+- Writing Pythonic code
+- Refactoring Python codebases
+- Type-safe Python development
+
+
+######## SKILL: five-axis-code-review ########
+# Code Review Checklist
+
+One review answers a single question: "Will this code become someone else's problem within three months?" Walk the five axes in order; each axis gets pass / fail / N-A, and every failure must come with a concrete fix.
+
+## When to Use
+
+- Use when the user asks to review code, a diff, or a pull request.
+- Use when a review should stay actionable and skip style nitpicks.
+
+## Workflow
+
+1. **Check the scope first**: look at the diff size. For a large diff, divide review into coherent sections and inspect all required files; ask for a split when the change cannot be assessed coherently, rather than refusing by line count alone.
+2. **Check axis by axis** (order = priority):
+   - **Correctness**: edge cases (null, empty, zero, negative, oversized), concurrency/timing assumptions, error handling (are exceptions swallowed?). Correctness and security defects can both block a merge; actual repository policy and evidenced impact determine other blocking requirements.
+   - **Security**: is user input concatenated into SQL / shell commands / HTML; are secrets or tokens hard-coded; does logging leak sensitive data.
+   - **Readability**: do names say what things are; does each function do one thing; are magic numbers named. Flag only what you can't understand — not "I'd write it differently."
+   - **Performance**: repeated queries or recomputation inside loops; N+1 problems; avoidable large-object copies. No data-free performance speculation ("this might get slow" is not a comment).
+   - **Test coverage**: does new logic have tests; do edge cases have cases. All-green tests with the critical path uncovered still get sent back.
+3. **Write the comments**: fixed format — `[axis] file:line problem → suggested fix`. Only actionable suggestions; "could be optimized" is not one.
+4. **Triage**: `Must fix` (correctness / security) vs `Should fix` (readability / performance / tests). "Should fix" doesn't block the merge, but say so explicitly.
+
+## Rules
+
+- Prioritize and group related findings, but do not suppress evidenced defects to satisfy a numeric comment cap. Summarize systemic issues with representative locations and explicit remaining scope.
+- No style policing: indentation, quotes, semicolons — that's the linter's job, not a human's.
+- Speak with the diff: every comment must cite a concrete line of code. A comment without a code reference is invalid.
+
+## Checklist (minimal executable version)
+
+```markdown
+## Code review checklist
+
+- [ ] Correctness: edge cases (null/0/negative/oversized) handled, exceptions not swallowed
+- [ ] Correctness: concurrency/timing assumptions hold, no races
+- [ ] Security: no SQL/shell/HTML injection points, no hard-coded secrets, no sensitive data in logs
+- [ ] Readability: names are descriptive, functions have a single responsibility, no magic numbers
+- [ ] Performance: no repeated queries/computation in loops, no N+1, no evidence-free performance worries
+- [ ] Tests: new logic is covered, edge cases have cases
+- [ ] Scope: coherent review sections and all required files assessed; unresolved coverage is explicit
+```
+
+Example review comments:
+
+```text
+[Must fix][Correctness] order.py:87 empty order list triggers IndexError → guard for empty before taking [0]
+[Should fix][Readability] order.py:92 magic number 86400 → name it SECONDS_PER_DAY
+```
+
+## Limitations
+
+- Covers five review axes, not every quality dimension. Domain-specific correctness (financial rounding, protocol conformance, accessibility conformance) still needs its own specialist review.
+- The five axes are heuristics for a human reviewer. A clean pass on the checklist does not prove the change is correct, secure, or performant.
+- Security review here is a reading checklist, not a scanner. Static analysis, dependency audit and secret scanning run as separate tools.
+- The skill reviews diffs; it cannot establish that requirements were met, and an empty findings list only means no finding was evidenced in the reviewed scope.
+
+## Anti-patterns
+
+- ❌ Drive-by LGTM: approving before reading the whole diff — the review is theater.
+- ❌ Style police: 18 of 20 comments about quotes and line breaks while a null-pointer dereference slips through.
+- ❌ Comments without code: "this logic looks off" — which logic? Which line? Unsaid means invalid.
+- ❌ Performance speculation: "this loop might be slow at scale" — a performance comment without data is noise.
+- ❌ Grading 50 items: when there are too many problems to list, the right move is "rewrite and resubmit", not playing teacher.
+
+
+######## SKILL: code-reviewer ########
+# Code Reviewer Skill
+
+Lightweight automatic code quality checks while you code.
+
+## When I Activate
+
+- ✅ Files modified or saved
+- ✅ Git diff run
+- ✅ Code mentioned in conversation
+- ✅ User asks about code quality
+- ✅ Before commits
+
+## What I Check
+
+### Quick Wins
+- Code style and formatting issues
+- Common anti-patterns
+- Obvious bugs (null checks, undefined references)
+- Basic security patterns (hardcoded secrets)
+- Import/export issues
+- Unused variables and functions
+
+### What I Don't Do
+- Deep architectural review → Use **@code-reviewer** sub-agent
+- Comprehensive security audit → Use **security-auditor** skill
+- Performance profiling → Use **@architect** sub-agent
+- Full refactoring plans → Use **@code-reviewer** sub-agent
+
+## Relationship with @code-reviewer Sub-Agent
+
+**Me (Skill):** Fast, lightweight, real-time feedback
+**@code-reviewer (Sub-Agent):** Deep analysis with examples and strategy
+
+### Workflow
+
+1. You write code
+2. I auto-analyze (instant feedback)
+3. I flag: "⚠️ Potential issue on line 42"
+4. You want details → Invoke **@code-reviewer** sub-agent
+5. Sub-agent provides comprehensive analysis
+
+## Analysis Examples
+
+### JavaScript/TypeScript
+
+```javascript
+// You write this code:
+function getUser(id) {
+  return db.query(`SELECT * FROM users WHERE id = ${id}`);
+}
+
+// I immediately flag:
+// 🚨 Line 2: SQL injection vulnerability
+// 💡 Use parameterized queries
+```
+
+### React
+
+```javascript
+// You write:
+function UserList({ users }) {
+  return users.map(user => <User data={user} />);
+}
+
+// I flag:
+// ⚠️ Missing key prop in list rendering (line 2)
+// 💡 Add key={user.id} to User component
+```
+
+### Python
+
+```python
+# You write:
+def process_data(data):
+    return data['user']['profile']['name']
+
+# I flag:
+# ⚠️ Potential KeyError - no safety checks (line 2)
+# 💡 Use .get() or add try/except
+```
+
+## Check Categories
+
+### Code Style
+- Inconsistent naming conventions
+- Missing semicolons (JavaScript)
+- Improper indentation
+- Long functions (>50 lines)
+- Magic numbers
+
+### Potential Bugs
+- Null/undefined access without checks
+- Array access without bounds checking
+- Type mismatches (TypeScript)
+- Unreachable code
+- Infinite loops
+
+### Basic Security
+- Hardcoded API keys or secrets
+- SQL injection patterns
+- eval() or exec() usage
+- Insecure random number generation
+- Missing input validation
+
+### Best Practices
+- Missing error handling
+- Console.log in production code
+- Commented-out code blocks
+- TODO comments without context
+- Overly complex conditions
+
+## Output Format
+
+```
+🤖 code-reviewer skill:
+  [Severity] Issue description (file:line)
+  💡 Quick fix suggestion
+  📖 Reference: [link to learn more]
+```
+
+### Severity Levels
+- 🚨 **CRITICAL**: Must fix (security, data loss)
+- ⚠️ **HIGH**: Should fix (bugs, performance)
+- 📋 **MEDIUM**: Consider fixing (maintainability)
+- 💡 **LOW**: Nice to have (style, readability)
+
+## When to Invoke Sub-Agent
+
+After I flag issues, invoke **@code-reviewer** sub-agent for:
+- Detailed explanation of the issue
+- Multiple fix alternatives with pros/cons
+- Architectural recommendations
+- Refactoring strategies
+- Best practice guidelines
+
+**Example:**
+```
+Me: "⚠️ Potential N+1 query detected"
+You: "@code-reviewer explain the N+1 issue and show optimal solution"
+Sub-agent: [Provides comprehensive analysis with examples]
+```
+
+## Sandboxing Compatibility
+
+**Works without sandboxing:** ✅ Yes (default, recommended for learning)
+**Works with sandboxing:** ✅ Yes (no special configuration needed)
+
+- **Filesystem**: Read-only access to project files
+- **Network**: None required
+- **Configuration**: None required
+
+## Customization
+
+Want different checks or patterns?
+
+1. Copy this skill:
+   ```bash
+   cp -r ~/.claude/skills/development/code-reviewer ~/.claude/skills/development/my-code-reviewer
+   ```
+
+2. Edit `SKILL.md`:
+   - Modify `description` to adjust triggers
+   - Customize check categories
+   - Add language-specific patterns
+
+3. Restart Claude Code:
+   ```bash
+   claude --restart
+   ```
+
+See [../../TEMPLATES.md](../../TEMPLATES.md) for customization guide.
+
+## Examples in Action
+
+### TypeScript Function
+
+```typescript
+// Before:
+async function fetchUsers(ids) {
+  const users = [];
+  for (let id of ids) {
+    const user = await User.findById(id);  // N+1 query!
+    users.push(user);
+  }
+  return users;
+}
+
+// I flag:
+// ⚠️ N+1 query pattern detected (line 4)
+// 💡 Use User.findByIds(ids) for batch loading
+
+// After fix:
+async function fetchUsers(ids) {
+  return await User.findByIds(ids);
+}
+```
+
+### React Component
+
+```jsx
+// Before:
+function UserCard({ user }) {
+  const [data, setData] = useState();
+
+  useEffect(() => {
+    fetch(`/api/users/${user.id}`)
+      .then(res => res.json())
+      .then(setData);
+  }, []);  // Missing dependency!
+
+  return <div>{data?.name}</div>;
+}
+
+// I flag:
+// ⚠️ useEffect dependency array incomplete (line 6)
+// 💡 Add user.id to dependencies: [user.id]
+
+// After fix:
+useEffect(() => {
+  fetch(`/api/users/${user.id}`)
+    .then(res => res.json())
+    .then(setData);
+}, [user.id]);
+```
+
+## Integration with /review Command
+
+The `/review` command aggregates my findings with deep sub-agent analysis:
+
+```bash
+/review --scope staged --checks all
+
+# Command workflow:
+# 1. Collects my automatic findings
+# 2. Invokes @code-reviewer sub-agent for deep analysis
+# 3. Invokes @security-auditor sub-agent
+# 4. Generates comprehensive report with priorities
+```
+
+## Performance Impact
+
+- **Activation time**: < 100ms
+- **Analysis time**: < 1 second per file
+- **Memory usage**: Minimal (read-only)
+- **Background operation**: Non-blocking
+
+This skill operates asynchronously and won't slow down your coding workflow.
+
+## Language Support
+
+### Fully Supported
+- JavaScript/TypeScript (ES6+, React, Node.js)
+- Python (3.8+, Django, FastAPI)
+- Java (Spring Boot patterns)
+- Go (standard patterns)
+
+### Partial Support
+- Ruby, PHP, C#, Rust
+- Framework-agnostic patterns apply
+
+Want to add language-specific patterns? See customization guide above.
+
+## Tips for Best Results
+
+1. **Write code first, then review** - Let me catch issues as you go
+2. **Don't ignore warnings** - Each flagged issue is worth reviewing
+3. **Use sub-agent for learning** - Invoke @code-reviewer to understand "why"
+4. **Customize for your stack** - Add project-specific patterns
+5. **Combine with /review** - Use command for comprehensive pre-commit checks
+
+## Related Tools
+
+- **security-auditor skill**: Deeper security vulnerability scanning
+- **test-generator skill**: Auto-suggest tests for your code
+- **@code-reviewer sub-agent**: Comprehensive code review with examples
+- **/review command**: Full workflow with multiple agents
+
+## Learn More
+
+- Architecture: [../../../ARCHITECTURE.md](../../../ARCHITECTURE.md)
+- Templates: [../../TEMPLATES.md](../../TEMPLATES.md)
+- Sub-agents: [../../../agents/README.md](../../../agents/README.md)
+
+
+######## SKILL: tdd ########
+# Test-Driven Development
+
+## When to Use
+
+Use when this workflow matches the user request: Use this skill for its documented workflow.
+
+_Source: [mattpocock/skills](https://github.com/mattpocock/skills) (MIT)._
+
+## Philosophy
+
+**Core principle**: Tests should verify behavior through public interfaces, not implementation details. Code can change entirely; tests shouldn't.
+
+**Good tests** are integration-style: they exercise real code paths through public APIs. They describe _what_ the system does, not _how_ it does it. A good test reads like a specification - "user can checkout with valid cart" tells you exactly what capability exists. These tests survive refactors because they don't care about internal structure.
+
+**Bad tests** are coupled to implementation. They mock internal collaborators, test private methods, or verify through external means (like querying a database directly instead of using the interface). The warning sign: your test breaks when you refactor, but behavior hasn't changed. If you rename an internal function and tests fail, those tests were testing implementation, not behavior.
+
+See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
+
+## Anti-Pattern: Horizontal Slices
+
+**DO NOT write all tests first, then all implementation.** This is "horizontal slicing" - treating RED as "write all tests" and GREEN as "write all code."
+
+This produces **crap tests**:
+
+- Tests written in bulk test _imagined_ behavior, not _actual_ behavior
+- You end up testing the _shape_ of things (data structures, function signatures) rather than user-facing behavior
+- Tests become insensitive to real changes - they pass when behavior breaks, fail when behavior is fine
+- You outrun your headlights, committing to test structure before understanding the implementation
+
+**Correct approach**: Vertical slices via tracer bullets. One test → one implementation → repeat. Each test responds to what you learned from the previous cycle. Because you just wrote the code, you know exactly what behavior matters and how to verify it.
+
+```
+WRONG (horizontal):
+  RED:   test1, test2, test3, test4, test5
+  GREEN: impl1, impl2, impl3, impl4, impl5
+
+RIGHT (vertical):
+  RED→GREEN: test1→impl1
+  RED→GREEN: test2→impl2
+  RED→GREEN: test3→impl3
+  ...
+```
+
+## Workflow
+
+### 1. Planning
+
+When exploring the codebase, read `CONTEXT.md` (if it exists) so that test names and interface vocabulary match the project's domain language, and respect ADRs in the area you're touching.
+
+Before writing any code:
+
+- [ ] Confirm with user what interface changes are needed
+- [ ] Confirm with user which behaviors to test (prioritize)
+- [ ] Identify opportunities for deep modules (small interface, deep implementation) — run the `/codebase-design` skill for the vocabulary and the testability checks
+- [ ] List the behaviors to test (not implementation steps)
+- [ ] Get user approval on the plan
+
+Ask: "What should the public interface look like? Which behaviors are most important to test?"
+
+**You can't test everything.** Confirm with the user exactly which behaviors matter most. Focus testing effort on critical paths and complex logic, not every possible edge case.
+
+### 2. Tracer Bullet
+
+Write ONE test that confirms ONE thing about the system:
+
+```
+RED:   Write test for first behavior → test fails
+GREEN: Write minimal code to pass → test passes
+```
+
+This is your tracer bullet - proves the path works end-to-end.
+
+### 3. Incremental Loop
+
+For each remaining behavior:
+
+```
+RED:   Write next test → fails
+GREEN: Minimal code to pass → passes
+```
+
+Rules:
+
+- One test at a time
+- Only enough code to pass current test
+- Don't anticipate future tests
+- Keep tests focused on observable behavior
+
+### 4. Refactor
+
+After all tests pass, look for [refactor candidates](refactoring.md):
+
+- [ ] Extract duplication
+- [ ] Deepen modules (move complexity behind simple interfaces)
+- [ ] Apply SOLID principles where natural
+- [ ] Consider what new code reveals about existing code
+- [ ] Run tests after each refactor step
+
+**Never refactor while RED.** Get to GREEN first.
+
+## Checklist Per Cycle
+
+```
+[ ] Test describes behavior, not implementation
+[ ] Test uses public interface only
+[ ] Test would survive internal refactor
+[ ] Code is minimal for this test
+[ ] No speculative features added
+```
+
+## Limitations
+
+- Requires the upstream tool, account, API key, or local setup when the workflow names one.
+- Does not authorize destructive, production, paid, or external-message actions without explicit user approval.
+- Validate generated artifacts or recommendations against the user's real sources before treating them as final.
+
+
+######## SKILL: bash-defensive-patterns ########
+# Bash Defensive Patterns
+
+Comprehensive guidance for writing production-ready Bash scripts using defensive programming techniques, error handling, and safety best practices to prevent common pitfalls and ensure reliability.
+
+## When to Use This Skill
+
+- Writing production automation scripts
+- Building CI/CD pipeline scripts
+- Creating system administration utilities
+- Developing error-resilient deployment automation
+- Writing scripts that must handle edge cases safely
+- Building maintainable shell script libraries
+- Implementing comprehensive logging and monitoring
+- Creating scripts that must work across different platforms
+
+## Detailed patterns and worked examples
+
+Detailed pattern documentation lives in `references/details.md`. Read that file when the navigation tier above is insufficient.
+
+## Best Practices Summary
+
+1. **Always use strict mode** - `set -Eeuo pipefail`
+2. **Quote all variables** - `"$variable"` prevents word splitting
+3. **Use [[]] conditionals** - More robust than [ ]
+4. **Implement error trapping** - Catch and handle errors gracefully
+5. **Validate all inputs** - Check file existence, permissions, formats
+6. **Use functions for reusability** - Prefix with meaningful names
+7. **Implement structured logging** - Include timestamps and levels
+8. **Support dry-run mode** - Allow users to preview changes
+9. **Handle temporary files safely** - Use mktemp, cleanup with trap
+10. **Design for idempotency** - Scripts should be safe to rerun
+11. **Document requirements** - List dependencies and minimum versions
+12. **Test error paths** - Ensure error handling works correctly
+13. **Use `command -v`** - Safer than `which` for checking executables
+14. **Prefer printf over echo** - More predictable across systems
+
+
+######## ATTRIBUTION (English) ########
+Compiled from https://github.com/yahyamayggiiixyahya-boop/agent-skills-bundle. Skill text is unmodified apart from removed front matter and blank lines. Original copyright belongs to the upstream authors; license texts are in the bundle's LICENSES/ folder.
+
+- systematic-debugging: https://github.com/obra/superpowers (skills/systematic-debugging) License: MIT (repository license)
+- debugging-strategies: https://github.com/wshobson/agents (plugins/developer-essentials/skills/debugging-strategies) License: MIT (repository license)
+- diagnosing-bugs: https://github.com/sickn33/agentic-awesome-skills (skills/diagnosing-bugs) License: MIT
+- debugging-code: https://github.com/sickn33/agentic-awesome-skills (skills/debugging-code) License: MIT
+- bug-reproduction-brief: https://github.com/github/awesome-copilot (skills/bug-reproduction-brief) License: MIT (repository license)
+- error-handling-patterns: https://github.com/wshobson/agents (plugins/developer-essentials/skills/error-handling-patterns) License: MIT (repository license)
+- python-error-handling: https://github.com/wshobson/agents (plugins/python-development/skills/python-error-handling) License: MIT (repository license)
+- python-testing-patterns: https://github.com/wshobson/agents (plugins/python-development/skills/python-testing-patterns) License: MIT (repository license)
+- python-anti-patterns: https://github.com/wshobson/agents (plugins/python-development/skills/python-anti-patterns) License: MIT (repository license)
+- python-design-patterns: https://github.com/wshobson/agents (plugins/python-development/skills/python-design-patterns) License: MIT (repository license)
+- python-resource-management: https://github.com/wshobson/agents (plugins/python-development/skills/python-resource-management) License: MIT (repository license)
+- python-patterns: https://github.com/affaan-m/ECC (.kiro/skills/python-patterns) License: MIT (repository license)
+- five-axis-code-review: https://github.com/sickn33/agentic-awesome-skills (skills/five-axis-code-review) License: MIT
+- code-reviewer: https://github.com/alirezarezvani/claude-code-tresor (skills/development/code-reviewer) License: MIT (repository license)
+- tdd: https://github.com/sickn33/agentic-awesome-skills (skills/tdd) License: MIT
+- bash-defensive-patterns: https://github.com/wshobson/agents (plugins/shell-scripting/skills/bash-defensive-patterns) License: MIT (repository license)
+
+The workflow summary and Lua note at the top were written by the compiler, not taken from a source skill.
